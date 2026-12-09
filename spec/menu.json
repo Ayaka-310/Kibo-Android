@@ -1,0 +1,1723 @@
+{
+ "version": 1,
+ "source": "Kibo 1.0.0 (menu_draw.inl + *_catalog.json + lua_catalog.json)",
+ "pages": [
+  {
+   "id": "battle",
+   "label": "战斗",
+   "order": 0,
+   "tabs": [
+    {
+     "id": "main",
+     "label": "",
+     "sections": [
+      {
+       "id": "cb_main",
+       "label": "战斗",
+       "controls": [
+        {
+         "id": "battle.god",
+         "type": "toggle",
+         "label": "无敌",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:316"
+        },
+        {
+         "id": "battle.stealth",
+         "type": "toggle",
+         "label": "原生隐身",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:316"
+        },
+        {
+         "id": "battle.multiHit",
+         "type": "toggle",
+         "label": "多段攻击",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:317"
+        },
+        {
+         "id": "battle.multiHitCount",
+         "type": "int",
+         "label": "攻击段数",
+         "default": 3,
+         "min": 2.0,
+         "max": 1024.0,
+         "step": 1,
+         "unit": "段",
+         "sourceRef": "src/menu_draw.inl:317"
+        },
+        {
+         "id": "battle.forceBreak",
+         "type": "toggle",
+         "label": "强制破防",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:318"
+        },
+        {
+         "id": "battle.alwaysCrit",
+         "type": "toggle",
+         "label": "必定暴击",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:318"
+        },
+        {
+         "id": "battle.forceOutBattle",
+         "type": "button",
+         "label": "强制脱战",
+         "sourceRef": "src/menu_draw.inl:320"
+        },
+        {
+         "id": "battle.duelWin",
+         "type": "button",
+         "label": "奇波对决秒胜",
+         "sourceRef": "src/menu_draw.inl:321"
+        }
+       ]
+      },
+      {
+       "id": "cb_res",
+       "label": "资源",
+       "controls": [
+        {
+         "id": "battle.noSkillCd",
+         "type": "toggle",
+         "label": "技能无冷却",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:324"
+        },
+        {
+         "id": "battle.catchNoCd",
+         "type": "toggle",
+         "label": "捕捉球零冷却",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:324"
+        },
+        {
+         "id": "battle.infiniteSp",
+         "type": "toggle",
+         "label": "无限能量",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:324"
+        }
+       ]
+      },
+      {
+       "id": "cb_aura",
+       "label": "杀戮光环",
+       "controls": [
+        {
+         "id": "aura.enabled",
+         "type": "toggle",
+         "label": "杀戮光环",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:327"
+        },
+        {
+         "id": "aura.radius",
+         "type": "slider",
+         "label": "作用范围",
+         "default": 25,
+         "min": 5.0,
+         "max": 150.0,
+         "step": 1,
+         "unit": "m",
+         "sourceRef": "src/menu_draw.inl:327"
+        },
+        {
+         "id": "aura.maxTargets",
+         "type": "int",
+         "label": "单次最大目标",
+         "default": 8,
+         "min": 1,
+         "max": 20,
+         "step": 1,
+         "unit": "个",
+         "sourceRef": "src/menu_draw.inl:328"
+        },
+        {
+         "id": "aura.interval",
+         "type": "slider",
+         "label": "触发间隔",
+         "default": 0.6,
+         "min": 0.2,
+         "max": 2,
+         "step": 0.1,
+         "unit": "s",
+         "sourceRef": "src/menu_draw.inl:328"
+        },
+        {
+         "id": "aura.killFlash",
+         "type": "toggle",
+         "label": "击杀闪光奇波",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:330"
+        },
+        {
+         "id": "aura.killColorful",
+         "type": "toggle",
+         "label": "击杀异色 / 特殊奇波",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:332"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "movement",
+   "label": "自由移动",
+   "order": 1,
+   "tabs": [
+    {
+     "id": "main",
+     "label": "",
+     "sections": [
+      {
+       "id": "mv_free",
+       "label": "自由移动",
+       "controls": [
+        {
+         "id": "movement.freeMove",
+         "type": "toggle",
+         "label": "自由移动",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:352"
+        },
+        {
+         "id": "movement.flightSpeed",
+         "type": "slider",
+         "label": "移动速度",
+         "default": 15,
+         "min": 5.0,
+         "max": 60.0,
+         "step": 0.1,
+         "unit": "m/s",
+         "sourceRef": "src/menu_draw.inl:352"
+        }
+       ]
+      },
+      {
+       "id": "mv_speed",
+       "label": "移动速度",
+       "controls": [
+        {
+         "id": "movement.moveSpeed",
+         "type": "toggle",
+         "label": "移速倍率",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:353"
+        },
+        {
+         "id": "movement.moveMultiplier",
+         "type": "slider",
+         "label": "倍率",
+         "default": 3,
+         "min": 1.0,
+         "max": 10.0,
+         "step": 0.1,
+         "unit": "x",
+         "sourceRef": "src/menu_draw.inl:353"
+        },
+        {
+         "id": "movement.infiniteSprint",
+         "type": "toggle",
+         "label": "无限冲刺",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:353"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "visual",
+   "label": "视觉",
+   "order": 2,
+   "tabs": [
+    {
+     "id": "main",
+     "label": "",
+     "sections": [
+      {
+       "id": "vs_fps",
+       "label": "帧率",
+       "controls": [
+        {
+         "id": "movement.fpsUnlock",
+         "type": "toggle",
+         "label": "解锁帧率",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:361"
+        },
+        {
+         "id": "movement.unlimitedFps",
+         "type": "toggle",
+         "label": "无上限",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:361"
+        },
+        {
+         "id": "movement.targetFps",
+         "type": "int",
+         "label": "帧率上限",
+         "default": 120,
+         "min": 30,
+         "max": 360,
+         "step": 1,
+         "sourceRef": "src/menu_draw.inl:362"
+        }
+       ]
+      },
+      {
+       "id": "vs_esp",
+       "label": "ESP",
+       "controls": [
+        {
+         "id": "movement.esp",
+         "type": "toggle",
+         "label": "ESP",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:364"
+        },
+        {
+         "id": "movement.espRange",
+         "type": "slider",
+         "label": "ESP 最大显示距离",
+         "default": 200,
+         "min": 30.0,
+         "max": 500.0,
+         "step": 0.1,
+         "unit": "m",
+         "sourceRef": "src/menu_draw.inl:364"
+        },
+        {
+         "id": "movement.espBox",
+         "type": "toggle",
+         "label": "方框",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:365"
+        },
+        {
+         "id": "movement.espHp",
+         "type": "toggle",
+         "label": "血条",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:365"
+        },
+        {
+         "id": "movement.espName",
+         "type": "toggle",
+         "label": "名称",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:366"
+        },
+        {
+         "id": "movement.espDist",
+         "type": "toggle",
+         "label": "距离",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:366"
+        },
+        {
+         "id": "movement.espToughness",
+         "type": "toggle",
+         "label": "韧性条",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:367"
+        },
+        {
+         "id": "movement.espChests",
+         "type": "toggle",
+         "label": "宝箱 / 星瞳探索",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:367"
+        },
+        {
+         "id": "movement.espItems",
+         "type": "toggle",
+         "label": "采集物 / 奇波蛋",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:368"
+        },
+        {
+         "id": "movement.espTeleport",
+         "type": "toggle",
+         "label": "传送点（锚点 + 自定义）",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:368"
+        },
+        {
+         "id": "movement.espDirection",
+         "type": "toggle",
+         "label": "朝向箭头",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:369"
+        },
+        {
+         "id": "movement.espShiny",
+         "type": "toggle",
+         "label": "闪光 / 异色奇波高亮提醒",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:369"
+        }
+       ]
+      },
+      {
+       "id": "vs_esp.ext",
+       "label": "更多显示设置（扩展）",
+       "controls": [
+        {
+         "id": "movement.espMonsters",
+         "type": "toggle",
+         "label": "怪物",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:370"
+        }
+       ]
+      },
+      {
+       "id": "vs_cam",
+       "label": "视野",
+       "controls": [
+        {
+         "id": "movement.noFade",
+         "type": "toggle",
+         "label": "去虚化",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:372"
+        },
+        {
+         "id": "movement.fov",
+         "type": "toggle",
+         "label": "视野 FOV",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:372"
+        },
+        {
+         "id": "movement.fovValue",
+         "type": "slider",
+         "label": "FOV 角度",
+         "default": 80,
+         "min": 40.0,
+         "max": 120.0,
+         "step": 0.1,
+         "sourceRef": "src/menu_draw.inl:372"
+        },
+        {
+         "id": "utility.noCamera",
+         "type": "toggle",
+         "label": "屏蔽战斗大招抢镜头",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:373"
+        }
+       ]
+      },
+      {
+       "id": "vs_ui",
+       "label": "界面显示",
+       "controls": [
+        {
+         "id": "movement.hideUi",
+         "type": "toggle",
+         "label": "隐藏 UI",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:375"
+        },
+        {
+         "id": "utility.hideDamage",
+         "type": "toggle",
+         "label": "隐藏战斗伤害跳字",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:375"
+        },
+        {
+         "id": "movement.customUid",
+         "type": "toggle",
+         "label": "自定义 UID",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:376"
+        },
+        {
+         "id": "movement.customUidText",
+         "type": "text",
+         "label": "自定义 UID 文本",
+         "default": "123456789",
+         "sourceRef": "src/menu_draw.inl:387"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "skin",
+   "label": "皮肤",
+   "order": 3,
+   "tabs": [
+    {
+     "id": "main",
+     "label": "",
+     "sections": [
+      {
+       "id": "sk_all",
+       "label": "外观解锁",
+       "controls": [
+        {
+         "id": "world.unlockHeroSkins",
+         "type": "toggle",
+         "label": "英雄皮肤解锁",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:398"
+        },
+        {
+         "id": "world.unlockWardrobe",
+         "type": "toggle",
+         "label": "主角装扮解锁",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:398"
+        },
+        {
+         "id": "world.unlockPetSkins",
+         "type": "toggle",
+         "label": "奇波皮肤解锁",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:399"
+        },
+        {
+         "id": "world.unlockDormSkins",
+         "type": "toggle",
+         "label": "宿舍换装解锁",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:399"
+        },
+        {
+         "id": "world.clearLocalSkins",
+         "type": "button",
+         "label": "清空全部本地换装记录",
+         "sourceRef": "src/menu_draw.inl:411"
+        }
+       ]
+      },
+      {
+       "id": "sk_all.ext",
+       "label": "更多外观设置（扩展）",
+       "controls": [
+        {
+         "id": "world.restoreWardrobe",
+         "type": "button",
+         "label": "恢复主角装扮",
+         "sourceRef": "src/menu_draw.inl:416"
+        },
+        {
+         "id": "world.selections",
+         "type": "combo",
+         "label": "宿舍换装",
+         "default": 0,
+         "visibleWhen": {
+          "id": "world.unlockDormSkins",
+          "equals": true
+         },
+         "sourceRef": "src/menu_draw.inl:418"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hero",
+   "label": "角色",
+   "order": 4,
+   "tabs": [
+    {
+     "id": "main",
+     "label": "",
+     "sections": [
+      {
+       "id": "hero_unlock",
+       "label": "全角色解锁",
+       "controls": [
+        {
+         "id": "world.unlockAllHeroes",
+         "type": "toggle",
+         "label": "开启全角色解锁",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:425"
+        },
+        {
+         "id": "world.heroLevel",
+         "type": "int",
+         "label": "角色等级",
+         "default": 80,
+         "min": 1,
+         "max": 100,
+         "step": 1,
+         "visibleWhen": {
+          "id": "world.unlockAllHeroes",
+          "equals": true
+         },
+         "sourceRef": "src/menu_draw.inl:433"
+        },
+        {
+         "id": "world.heroRank",
+         "type": "int",
+         "label": "角色突破",
+         "default": 6,
+         "min": 0,
+         "max": 6,
+         "step": 1,
+         "visibleWhen": {
+          "id": "world.unlockAllHeroes",
+          "equals": true
+         },
+         "sourceRef": "src/menu_draw.inl:433"
+        },
+        {
+         "id": "world.heroStar",
+         "type": "int",
+         "label": "角色星级",
+         "default": 6,
+         "min": 0,
+         "max": 6,
+         "step": 1,
+         "visibleWhen": {
+          "id": "world.unlockAllHeroes",
+          "equals": true
+         },
+         "sourceRef": "src/menu_draw.inl:434"
+        },
+        {
+         "id": "world.heroGrade",
+         "type": "int",
+         "label": "角色命座",
+         "default": 6,
+         "min": 0,
+         "max": 6,
+         "step": 1,
+         "visibleWhen": {
+          "id": "world.unlockAllHeroes",
+          "equals": true
+         },
+         "sourceRef": "src/menu_draw.inl:434"
+        },
+        {
+         "id": "world.refreshHeroes",
+         "type": "button",
+         "label": "立即刷新角色",
+         "visibleWhen": {
+          "id": "world.unlockAllHeroes",
+          "equals": true
+         },
+         "sourceRef": "src/menu_draw.inl:435"
+        }
+       ]
+      },
+      {
+       "id": "hero_boost",
+       "label": "角色属性覆写",
+       "controls": [
+        {
+         "id": "world.heroMaxLevel",
+         "type": "toggle",
+         "label": "满级覆写",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:438"
+        },
+        {
+         "id": "world.heroMaxTuning",
+         "type": "toggle",
+         "label": "满命满破覆写",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:438"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "story",
+   "label": "剧情",
+   "order": 5,
+   "tabs": [
+    {
+     "id": "main",
+     "label": "",
+     "sections": [
+      {
+       "id": "story_focus",
+       "label": "剧情专注（防卡死）",
+       "controls": [
+        {
+         "id": "app.storyFocus",
+         "type": "toggle",
+         "label": "开启剧情专注模式（关闭所有干扰剧情的功能）",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:443"
+        }
+       ]
+      },
+      {
+       "id": "story_skip",
+       "label": "剧情跳过",
+       "controls": [
+        {
+         "id": "story.storyUnlockSkip",
+         "type": "toggle",
+         "label": "解锁跳过",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:458"
+        },
+        {
+         "id": "story.storySkipAnim",
+         "type": "toggle",
+         "label": "跳过动画与教学",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:458"
+        },
+        {
+         "id": "story.autoGuide",
+         "type": "toggle",
+         "label": "自动跳过操作引导",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:459"
+        },
+        {
+         "id": "story.storySkip",
+         "type": "button",
+         "label": "立即跳过",
+         "sourceRef": "src/menu_draw.inl:460"
+        },
+        {
+         "id": "story.storyStopSkipAll",
+         "type": "button",
+         "label": "停止连续跳过",
+         "sourceRef": "src/menu_draw.inl:462"
+        },
+        {
+         "id": "story.storySkipAll",
+         "type": "button",
+         "label": "连续跳过全部",
+         "sourceRef": "src/menu_draw.inl:462"
+        }
+       ]
+      },
+      {
+       "id": "story_rescue",
+       "label": "卡死脱困与自救",
+       "controls": [
+        {
+         "id": "story.skipGuide",
+         "type": "button",
+         "label": "跳过操作引导",
+         "sourceRef": "src/menu_draw.inl:467"
+        },
+        {
+         "id": "story.storyUnstuck",
+         "type": "button",
+         "label": "剧情卡死脱困",
+         "sourceRef": "src/menu_draw.inl:469"
+        },
+        {
+         "id": "tasks.rescue",
+         "type": "button",
+         "label": "卡任务强制自救（刷新丢失物件并补推）",
+         "sourceRef": "src/menu_draw.inl:471"
+        }
+       ]
+      },
+      {
+       "id": "story_rescue.ext",
+       "label": "更多教学操作（扩展）",
+       "controls": [
+        {
+         "id": "story.autoTutorial",
+         "type": "toggle",
+         "label": "自动关闭教学",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:474"
+        },
+        {
+         "id": "story.closeTutorial",
+         "type": "button",
+         "label": "关闭教学",
+         "sourceRef": "src/menu_draw.inl:474"
+        },
+        {
+         "id": "story.dismissOverlays",
+         "type": "button",
+         "label": "解除剧情遮罩",
+         "sourceRef": "src/menu_draw.inl:474"
+        }
+       ]
+      },
+      {
+       "id": "story_speed",
+       "label": "剧情速度",
+       "controls": [
+        {
+         "id": "story.storySpeedOn",
+         "type": "toggle",
+         "label": "剧情速度",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:477"
+        },
+        {
+         "id": "story.storySpeedMultiplier",
+         "type": "slider",
+         "label": "倍率",
+         "default": 3,
+         "min": 1.0,
+         "max": 10.0,
+         "step": 0.1,
+         "unit": "x",
+         "sourceRef": "src/menu_draw.inl:477"
+        }
+       ]
+      },
+      {
+       "id": "story_dialog",
+       "label": "对话",
+       "controls": [
+        {
+         "id": "story.storyAutoPlay",
+         "type": "toggle",
+         "label": "自动播放",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:478"
+        },
+        {
+         "id": "story.storyAutoPick",
+         "type": "toggle",
+         "label": "自动选对话",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:478"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "teleport",
+   "label": "传送",
+   "order": 6,
+   "tabs": [
+    {
+     "id": "map",
+     "label": "常规与地图",
+     "sections": [
+      {
+       "id": "tp_map",
+       "label": "地图传送",
+       "controls": [
+        {
+         "id": "world.mapTeleportEnabled",
+         "type": "toggle",
+         "label": "启用地图传送",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:593"
+        },
+        {
+         "id": "world.mapTeleportClose",
+         "type": "toggle",
+         "label": "传送后自动关闭大地图",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:593"
+        },
+        {
+         "id": "world.mapTeleport",
+         "type": "input",
+         "label": "触发快捷键",
+         "default": "",
+         "sourceRef": "src/menu_draw.inl:595"
+        }
+       ]
+      },
+      {
+       "id": "tp_coord",
+       "label": "坐标传送",
+       "controls": [
+        {
+         "id": "movement.teleportX",
+         "type": "slider",
+         "label": "X 坐标",
+         "default": 0,
+         "min": -20000,
+         "max": 20000,
+         "step": 0.1,
+         "sourceRef": "src/menu_draw.inl:600"
+        },
+        {
+         "id": "movement.teleportY",
+         "type": "slider",
+         "label": "Y 坐标",
+         "default": 0,
+         "min": -20000,
+         "max": 20000,
+         "step": 0.1,
+         "sourceRef": "src/menu_draw.inl:600"
+        },
+        {
+         "id": "movement.teleportZ",
+         "type": "slider",
+         "label": "Z 坐标",
+         "default": 0,
+         "min": -20000,
+         "max": 20000,
+         "step": 0.1,
+         "sourceRef": "src/menu_draw.inl:600"
+        },
+        {
+         "id": "movement.teleport",
+         "type": "button",
+         "label": "传送",
+         "sourceRef": "src/menu_draw.inl:608"
+        },
+        {
+         "id": "movement.readPosition",
+         "type": "button",
+         "label": "读取当前位置",
+         "sourceRef": "src/menu_draw.inl:610"
+        },
+        {
+         "id": "movement.tpSnapGround",
+         "type": "toggle",
+         "label": "贴地",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:615"
+        }
+       ]
+      },
+      {
+       "id": "tp_list",
+       "label": "传送点",
+       "controls": [
+        {
+         "id": "ui.teleportPoints.save",
+         "type": "button",
+         "label": "保存当前坐标",
+         "sourceRef": "src/menu_draw.inl:640"
+        },
+        {
+         "id": "ui.teleportPoints.refresh",
+         "type": "button",
+         "label": "刷新",
+         "sourceRef": "src/menu_draw.inl:642"
+        }
+       ]
+      },
+      {
+       "id": "tp_task",
+       "label": "任务传送",
+       "controls": [
+        {
+         "id": "tasks.teleport",
+         "type": "button",
+         "label": "瞬移到任务目标",
+         "sourceRef": "src/menu_draw.inl:648"
+        }
+       ]
+      },
+      {
+       "id": "tp_task.ext",
+       "label": "任务推进（扩展）",
+       "controls": [
+        {
+         "id": "tasks.begin",
+         "type": "button",
+         "label": "推进当前任务目标",
+         "sourceRef": "src/menu_draw.inl:651"
+        },
+        {
+         "id": "tasks.stop",
+         "type": "button",
+         "label": "停止任务推进",
+         "sourceRef": "src/menu_draw.inl:651"
+        },
+        {
+         "id": "tasks.findPosition",
+         "type": "button",
+         "label": "查询任务位置",
+         "sourceRef": "src/menu_draw.inl:651"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "collect",
+     "label": "大世界收集",
+     "sections": [
+      {
+       "id": "tp_col_ctrl",
+       "label": "大世界收集传送",
+       "controls": [
+        {
+         "id": "ui.collection.scan",
+         "type": "button",
+         "label": "扫描全图",
+         "sourceRef": "src/menu_draw.inl:490"
+        },
+        {
+         "id": "movement.collectNext",
+         "type": "button",
+         "label": "传送到最近",
+         "sourceRef": "src/menu_draw.inl:491"
+        },
+        {
+         "id": "movement.collectReset",
+         "type": "button",
+         "label": "重置已传",
+         "sourceRef": "src/menu_draw.inl:492"
+        },
+        {
+         "id": "movement.collectAvailable",
+         "type": "toggle",
+         "label": "仅显示未收集 / 可采集",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:495"
+        },
+        {
+         "id": "movement.collectGroup",
+         "type": "combo",
+         "label": "收集分类",
+         "default": 0,
+         "options": [
+          {
+           "value": 0,
+           "label": "全部"
+          },
+          {
+           "value": 1,
+           "label": "宝箱"
+          },
+          {
+           "value": 2,
+           "label": "星瞳探索"
+          },
+          {
+           "value": 3,
+           "label": "采集物"
+          },
+          {
+           "value": 4,
+           "label": "奇波蛋"
+          },
+          {
+           "value": 5,
+           "label": "奇波"
+          },
+          {
+           "value": 6,
+           "label": "传送点"
+          },
+          {
+           "value": 7,
+           "label": "钓鱼特殊"
+          }
+         ],
+         "min": 0,
+         "max": 7,
+         "step": 1,
+         "sourceRef": "src/menu_draw.inl:513"
+        },
+        {
+         "id": "movement.collectKeyword",
+         "type": "text",
+         "label": "筛选关键词",
+         "default": "",
+         "sourceRef": "src/menu_draw.inl:524"
+        }
+       ]
+      },
+      {
+       "id": "tp_col_ctrl.ext",
+       "label": "雷达设置（扩展）",
+       "controls": [
+        {
+         "id": "radar.category",
+         "type": "int",
+         "label": "目标类别（1 蛋 / 2 特殊 / 3 全部）",
+         "default": 2,
+         "min": 1,
+         "max": 3,
+         "step": 1,
+         "sourceRef": "src/menu_draw.inl:540"
+        },
+        {
+         "id": "radar.autoTp",
+         "type": "toggle",
+         "label": "传送到最近结果",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:541"
+        },
+        {
+         "id": "radar.scan",
+         "type": "button",
+         "label": "雷达扫描",
+         "sourceRef": "src/menu_draw.inl:541"
+        },
+        {
+         "id": "radar.results",
+         "type": "button",
+         "label": "读取雷达结果",
+         "sourceRef": "src/menu_draw.inl:541"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "world",
+   "label": "世界",
+   "order": 7,
+   "tabs": [
+    {
+     "id": "main",
+     "label": "",
+     "sections": [
+      {
+       "id": "wd_time",
+       "label": "世界",
+       "controls": [
+        {
+         "id": "movement.gameSpeed",
+         "type": "toggle",
+         "label": "游戏速度",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:658"
+        },
+        {
+         "id": "movement.gameMultiplier",
+         "type": "slider",
+         "label": "倍率",
+         "default": 1.5,
+         "min": 0.1,
+         "max": 5.0,
+         "step": 0.1,
+         "unit": "x",
+         "sourceRef": "src/menu_draw.inl:658"
+        },
+        {
+         "id": "battle.monsterPassive",
+         "type": "toggle",
+         "label": "怪物不主动攻击",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:658"
+        }
+       ]
+      },
+      {
+       "id": "wd_quick",
+       "label": "随身面板与星脉恢复",
+       "controls": [
+        {
+         "id": "utility.starHeal",
+         "type": "button",
+         "label": "随身星脉满血 / 复活全队",
+         "sourceRef": "src/menu_draw.inl:661"
+        },
+        {
+         "id": "utility.page.shop",
+         "type": "button",
+         "label": "随身商城",
+         "sourceRef": "src/menu_draw.inl:664"
+        },
+        {
+         "id": "utility.page.entrust_shop",
+         "type": "button",
+         "label": "委托商店",
+         "sourceRef": "src/menu_draw.inl:664"
+        },
+        {
+         "id": "utility.page.cook",
+         "type": "button",
+         "label": "随身烹饪锅",
+         "sourceRef": "src/menu_draw.inl:664"
+        },
+        {
+         "id": "utility.page.mail",
+         "type": "button",
+         "label": "随身邮箱",
+         "sourceRef": "src/menu_draw.inl:664"
+        },
+        {
+         "id": "utility.page.formation",
+         "type": "button",
+         "label": "随身编队",
+         "sourceRef": "src/menu_draw.inl:664"
+        },
+        {
+         "id": "utility.page.pet_box",
+         "type": "button",
+         "label": "随身奇波箱",
+         "sourceRef": "src/menu_draw.inl:664"
+        },
+        {
+         "id": "utility.page.home_center",
+         "type": "button",
+         "label": "家园中枢",
+         "sourceRef": "src/menu_draw.inl:664"
+        },
+        {
+         "id": "utility.page.home_science",
+         "type": "button",
+         "label": "家园科技台",
+         "sourceRef": "src/menu_draw.inl:664"
+        },
+        {
+         "id": "utility.page.quick_product",
+         "type": "button",
+         "label": "快捷制作台",
+         "sourceRef": "src/menu_draw.inl:664"
+        }
+       ]
+      },
+      {
+       "id": "wd_env",
+       "label": "大世界环境与地图",
+       "controls": [
+        {
+         "id": "utility.lockTime",
+         "type": "toggle",
+         "label": "锁定大世界时间",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:669"
+        },
+        {
+         "id": "utility.timeMinutes.preset.360",
+         "type": "button",
+         "label": "清晨 06:00",
+         "sourceRef": "src/menu_draw.inl:676"
+        },
+        {
+         "id": "utility.timeMinutes.preset.720",
+         "type": "button",
+         "label": "正午 12:00",
+         "sourceRef": "src/menu_draw.inl:676"
+        },
+        {
+         "id": "utility.timeMinutes.preset.1080",
+         "type": "button",
+         "label": "黄昏 18:00",
+         "sourceRef": "src/menu_draw.inl:676"
+        },
+        {
+         "id": "utility.timeMinutes.preset.0",
+         "type": "button",
+         "label": "午夜 00:00",
+         "sourceRef": "src/menu_draw.inl:676"
+        },
+        {
+         "id": "utility.timeMinutes",
+         "type": "slider",
+         "label": "时间点",
+         "default": 720,
+         "min": 0,
+         "max": 1439,
+         "step": 1,
+         "sourceRef": "src/menu_draw.inl:688"
+        },
+        {
+         "id": "utility.unlockFog",
+         "type": "button",
+         "label": "点亮全图迷雾",
+         "sourceRef": "src/menu_draw.inl:693"
+        },
+        {
+         "id": "utility.cycleWeather",
+         "type": "button",
+         "label": "切换天气",
+         "sourceRef": "src/menu_draw.inl:694"
+        },
+        {
+         "id": "utility.toggleGizmos",
+         "type": "button",
+         "label": "采集物轮廓",
+         "sourceRef": "src/menu_draw.inl:695"
+        }
+       ]
+      },
+      {
+       "id": "wd_fish",
+       "label": "自动钓鱼",
+       "controls": [
+        {
+         "id": "fishing.enabled",
+         "type": "toggle",
+         "label": "自动钓鱼（免等待 / 免 QTE 自动连钓）",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:697"
+        }
+       ]
+      },
+      {
+       "id": "wd_explore",
+       "label": "地图探索与一键日常",
+       "controls": [
+        {
+         "id": "rewards.claim",
+         "type": "button",
+         "label": "一键日常与全奖励",
+         "sourceRef": "src/menu_draw.inl:715"
+        },
+        {
+         "id": "exploration.waypointsOnly",
+         "type": "button",
+         "label": "解锁全部星脉节点",
+         "sourceRef": "src/menu_draw.inl:716"
+        },
+        {
+         "id": "exploration.stop",
+         "type": "button",
+         "label": "停止自动探索",
+         "sourceRef": "src/menu_draw.inl:718"
+        },
+        {
+         "id": "exploration.start",
+         "type": "button",
+         "label": "当前地图探索全自动毕业",
+         "sourceRef": "src/menu_draw.inl:718"
+        },
+        {
+         "id": "exploration.stepDelay",
+         "type": "slider",
+         "label": "每站间隔（防风控）",
+         "default": 2.0,
+         "min": 0.8,
+         "max": 6.0,
+         "step": 0.05,
+         "unit": "s",
+         "sourceRef": "src/menu_draw.inl:744"
+        },
+        {
+         "id": "exploration.waypoints",
+         "type": "toggle",
+         "label": "星脉节点",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:745"
+        },
+        {
+         "id": "exploration.oculus",
+         "type": "toggle",
+         "label": "星瞳",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:745"
+        },
+        {
+         "id": "exploration.chests",
+         "type": "toggle",
+         "label": "免费宝箱",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:745"
+        },
+        {
+         "id": "exploration.puzzles",
+         "type": "toggle",
+         "label": "玩法解密",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:745"
+        },
+        {
+         "id": "exploration.books",
+         "type": "toggle",
+         "label": "沿途书籍语音",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:745"
+        },
+        {
+         "id": "exploration.autoClaim",
+         "type": "toggle",
+         "label": "完结自动领奖",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:745"
+        }
+       ]
+      },
+      {
+       "id": "wd_pick",
+       "label": "自动拾取",
+       "controls": [
+        {
+         "id": "pickup.enabled",
+         "type": "toggle",
+         "label": "自动拾取",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:752"
+        },
+        {
+         "id": "pickup.range",
+         "type": "slider",
+         "label": "拾取范围",
+         "default": 10,
+         "min": 3.0,
+         "max": 70.0,
+         "step": 1,
+         "unit": "m",
+         "sourceRef": "src/menu_draw.inl:752"
+        },
+        {
+         "id": "pickup.interval",
+         "type": "slider",
+         "label": "拾取间隔",
+         "default": 0.5,
+         "min": 0,
+         "max": 3,
+         "step": 0.05,
+         "unit": "s",
+         "sourceRef": "src/menu_draw.inl:752"
+        },
+        {
+         "id": "pickup.chests",
+         "type": "toggle",
+         "label": "自动开宝箱",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:755"
+        },
+        {
+         "id": "pickup.oculus",
+         "type": "toggle",
+         "label": "自动吸星瞳",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:755"
+        },
+        {
+         "id": "pickup.breakable",
+         "type": "toggle",
+         "label": "矿石 / 破坏物",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:755"
+        },
+        {
+         "id": "pickup.books",
+         "type": "toggle",
+         "label": "书籍 / 探索语音",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:755"
+        },
+        {
+         "id": "pickup.material",
+         "type": "toggle",
+         "label": "材料 / 料理",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:762"
+        },
+        {
+         "id": "pickup.pet",
+         "type": "toggle",
+         "label": "奇波",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:762"
+        },
+        {
+         "id": "pickup.currency",
+         "type": "toggle",
+         "label": "货币",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:762"
+        },
+        {
+         "id": "pickup.building",
+         "type": "toggle",
+         "label": "家园建筑",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:762"
+        },
+        {
+         "id": "pickup.egg",
+         "type": "toggle",
+         "label": "奇波蛋",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:762"
+        },
+        {
+         "id": "pickup.equipment",
+         "type": "toggle",
+         "label": "装备",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:762"
+        },
+        {
+         "id": "pickup.quest",
+         "type": "toggle",
+         "label": "任务道具",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:762"
+        },
+        {
+         "id": "pickup.tool",
+         "type": "toggle",
+         "label": "采集道具",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:762"
+        }
+       ]
+      },
+      {
+       "id": "wd_pick.ext",
+       "label": "更多拾取设置（扩展）",
+       "controls": [
+        {
+         "id": "pickup.items",
+         "type": "toggle",
+         "label": "地图采集物",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:767"
+        },
+        {
+         "id": "pickup.maxSends",
+         "type": "int",
+         "label": "每轮交互数",
+         "default": 3,
+         "min": 1,
+         "max": 8,
+         "step": 1,
+         "sourceRef": "src/menu_draw.inl:767"
+        }
+       ]
+      },
+      {
+       "id": "wd_puzzle",
+       "label": "大世界自动解密",
+       "controls": [
+        {
+         "id": "world.puzzleSolve",
+         "type": "button",
+         "label": "一键解密附近",
+         "sourceRef": "src/menu_draw.inl:769"
+        },
+        {
+         "id": "world.puzzleList",
+         "type": "button",
+         "label": "刷新附近",
+         "sourceRef": "src/menu_draw.inl:770"
+        },
+        {
+         "id": "world.puzzleClearAttempts",
+         "type": "button",
+         "label": "重置跳过",
+         "sourceRef": "src/menu_draw.inl:770"
+        },
+        {
+         "id": "world.autoPuzzle",
+         "type": "toggle",
+         "label": "靠近自动解密",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:771"
+        },
+        {
+         "id": "world.puzzleClaimRewards",
+         "type": "toggle",
+         "label": "自动领取满星 / 分档奖励",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:771"
+        },
+        {
+         "id": "world.puzzleRange",
+         "type": "slider",
+         "label": "检测范围",
+         "default": 40,
+         "min": 10.0,
+         "max": 120.0,
+         "step": 1,
+         "unit": "m",
+         "sourceRef": "src/menu_draw.inl:772"
+        },
+        {
+         "id": "world.puzzleDelay",
+         "type": "slider",
+         "label": "结算延时（防风控）",
+         "default": 1.8,
+         "min": 0.3,
+         "max": 5.0,
+         "step": 0.1,
+         "unit": "s",
+         "sourceRef": "src/menu_draw.inl:772"
+        }
+       ]
+      },
+      {
+       "id": "wd_puzzle.ext",
+       "label": "更多解密操作（扩展）",
+       "controls": [
+        {
+         "id": "world.puzzleCancel",
+         "type": "button",
+         "label": "取消待结算解密",
+         "sourceRef": "src/menu_draw.inl:805"
+        },
+        {
+         "id": "world.puzzleId",
+         "type": "int",
+         "label": "玩法 ID",
+         "default": 0,
+         "min": 0,
+         "max": 2147483647,
+         "step": 1,
+         "sourceRef": "src/menu_draw.inl:805"
+        },
+        {
+         "id": "world.puzzleSolveId",
+         "type": "button",
+         "label": "结算指定玩法 ID",
+         "sourceRef": "src/menu_draw.inl:806"
+        },
+        {
+         "id": "world.puzzleWorldmapId",
+         "type": "int",
+         "label": "地图对象 ID",
+         "default": 0,
+         "min": 0,
+         "max": 2147483647,
+         "step": 1,
+         "sourceRef": "src/menu_draw.inl:806"
+        },
+        {
+         "id": "world.puzzleSolveWorldmap",
+         "type": "button",
+         "label": "结算指定地图对象或附近玩法",
+         "sourceRef": "src/menu_draw.inl:807"
+        },
+        {
+         "id": "world.puzzleClaimNearby",
+         "type": "button",
+         "label": "领取附近奖励",
+         "sourceRef": "src/menu_draw.inl:807"
+        },
+        {
+         "id": "world.puzzleActivateNearby",
+         "type": "button",
+         "label": "激活附近机关",
+         "sourceRef": "src/menu_draw.inl:808"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "home",
+   "label": "家园",
+   "order": 8,
+   "tabs": [
+    {
+     "id": "main",
+     "label": "",
+     "sections": [
+      {
+       "id": "hm_auto",
+       "label": "家园自动化",
+       "controls": [
+        {
+         "id": "world.homeAutoWater",
+         "type": "toggle",
+         "label": "家园自动浇水",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:815"
+        },
+        {
+         "id": "world.homeAutoHarvest",
+         "type": "toggle",
+         "label": "家园自动收获",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:815"
+        },
+        {
+         "id": "world.homeAutoReplant",
+         "type": "toggle",
+         "label": "家园自动播种",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:816"
+        },
+        {
+         "id": "world.homeAutoRanch",
+         "type": "toggle",
+         "label": "牧场自动拾取",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:816"
+        },
+        {
+         "id": "world.homeAutoCollect",
+         "type": "toggle",
+         "label": "建筑自动收取",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:817"
+        },
+        {
+         "id": "pickup.home",
+         "type": "toggle",
+         "label": "家园物件拾取",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:817"
+        },
+        {
+         "id": "world.homeCollectNow",
+         "type": "button",
+         "label": "一键收取全部产出",
+         "sourceRef": "src/menu_draw.inl:818"
+        },
+        {
+         "id": "world.homeFarmNow",
+         "type": "button",
+         "label": "一键播种 / 浇水 / 收获",
+         "sourceRef": "src/menu_draw.inl:818"
+        }
+       ]
+      },
+      {
+       "id": "hm_auto.ext",
+       "label": "更多播种操作（扩展）",
+       "controls": [
+        {
+         "id": "home.plantInventory",
+         "type": "button",
+         "label": "用库存最多的种子播种",
+         "sourceRef": "src/menu_draw.inl:819"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings",
+   "label": "设置",
+   "order": 9,
+   "tabs": [
+    {
+     "id": "main",
+     "label": "",
+     "sections": [
+      {
+       "id": "sidebar_globals",
+       "label": "全局开关（Kibo 侧栏）",
+       "controls": [
+        {
+         "id": "app.storyFocus",
+         "type": "toggle",
+         "label": "剧情专注",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:246"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

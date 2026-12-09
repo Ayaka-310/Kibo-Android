@@ -1,0 +1,5 @@
+# 参与打包的 RVA 表（每行一个包名，对应 build/rva-db/<包名>.rvdb）
+# 旧版本的表请留在磁盘上，从本文件里去掉即可"禁用"，文件本身不会被删除。
+com.manjuu.promilia
+com.manjuu.promilia.bilibili
+com.jimi.azurpromilia

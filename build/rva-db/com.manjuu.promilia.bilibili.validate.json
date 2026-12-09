@@ -1,0 +1,101 @@
+{
+ "pkg": "com.manjuu.promilia.bilibili",
+ "generated": "2026-12-08T15:09:52+0800",
+ "table": {
+  "path": "/root/workspace/kibo-android/build/rva-db/com.manjuu.promilia.bilibili.rvdb",
+  "file_size": 13144908,
+  "sha256_body": "881fd81cd58bec321e1f0dfccb429ebcbce4df7c863740823ddf3c1ad1fce79d",
+  "classes": 108789,
+  "methods": 1085966,
+  "fields": 289941,
+  "rva_min": 190576548,
+  "rva_max": 445453672
+ },
+ "elf": {
+  "so": "/storage/emulated/0/蓝原/com.manjuu.promilia/lib/arm64-v8a/libil2cpp.so",
+  "basis": "borrowed-official",
+  "file_size": 477584664,
+  "exec_ranges": [
+   [
+    163339108,
+    445469632
+   ],
+   [
+    480296960,
+    480311008
+   ]
+  ],
+  "load_ranges": [
+   [
+    0,
+    163322724,
+    4
+   ],
+   [
+    163339108,
+    445469632,
+    5
+   ],
+   [
+    445486016,
+    464906408,
+    6
+   ],
+   [
+    464922792,
+    480283456,
+    6
+   ],
+   [
+    480296960,
+    480311008,
+    5
+   ],
+   [
+    480313344,
+    480329728,
+    6
+   ],
+   [
+    480329728,
+    480352157,
+    6
+   ],
+   [
+    480362496,
+    480433880,
+    6
+   ]
+  ],
+  "checked": 1085966,
+  "fail": 0,
+  "examples": [],
+  "slot_checked": 30190,
+  "slot_fail": 0,
+  "slot_examples": []
+ },
+ "script": {
+  "script": "/storage/emulated/0/蓝原/com.manjuu.promilia.bilibili/script.json",
+  "total": 1085966,
+  "matched": 1033459,
+  "rva_mismatch": 0,
+  "argc_unknown_checked": 0,
+  "argc_unknown_mismatch": 0,
+  "not_in_table": 52507,
+  "dup_keys": 49816,
+  "examples": [],
+  "missing_examples": [
+   "HashSetList<int>::Add(1)",
+   "HashSetList<object>::Add(1)",
+   "HashSetList<__Il2CppFullySharedGenericType>::Add(1)",
+   "CircularBuffer.CircularBuffer<int>::.ctor(1)",
+   "CircularBuffer.CircularBuffer<object>::.ctor(1)",
+   "CircularBuffer.CircularBuffer<__Il2CppFullySharedGenericType>::.ctor(1)",
+   "CircularBuffer.CircularBuffer<ProfilerFPS.FPSData>::.ctor(1)",
+   "Gameplay.Utility.ArrayExtensions::GetValueOrDefault<object>(2)",
+   "Gameplay.Utility.ArrayExtensions::GetValueOrDefault<__Il2CppFullySharedGenericType>(2)",
+   "NativeTrees.NativeMinHeap<__Il2CppFullySharedGenericStructType, __Il2CppFullySharedGenericStructType>::Dispose(0)"
+  ],
+  "elapsed_s": 25.3
+ }
+}

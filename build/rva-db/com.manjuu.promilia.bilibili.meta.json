@@ -1,0 +1,81 @@
+{
+ "generator": "rvadb-1",
+ "pkg": "com.manjuu.promilia.bilibili",
+ "platform": "android",
+ "generated": "2026-12-08T15:05:06+0800",
+ "source": "/storage/emulated/0/蓝原/com.manjuu.promilia.bilibili",
+ "format": "RVDB1",
+ "compress": "zlib",
+ "inputs": {
+  "dump.cs": {
+   "size": 160896354,
+   "sha256": "f43b025779e698b9115f92607a1b7deafb9b642a865f43a55c80d312816e19ca"
+  },
+  "script.json": {
+   "size": 526427271
+  }
+ },
+ "key_format": {
+  "class": "Namespace.Class",
+  "method": "Namespace.Class::Method(argc)",
+  "field": "Namespace.Class::field"
+ },
+ "counts": {
+  "classes": 108789,
+  "synthetic_inst_classes": 56959,
+  "methods": 1085966,
+  "fields": 289941,
+  "direct_method_lines": 435201,
+  "direct_rva_nonempty": 406535,
+  "direct_rva_empty": 28666,
+  "inst_rva_entries": 679431,
+  "inst_resolved": 679431,
+  "inst_unresolved": 0,
+  "dedup_dropped": 0,
+  "inst_iface_shortened": 447,
+  "classes_with_type_slot": 24831,
+  "classes_with_var_slot": 5359
+ },
+ "class_flags": {
+  "abstract": 1,
+  "sealed": 2,
+  "valuetype": 4,
+  "interface": 8,
+  "enum": 16,
+  "static": 32,
+  "from_dump": 64,
+  "inst": 128,
+  "dupname": 256
+ },
+ "method_flags": {
+  "static": 1,
+  "virtual": 2,
+  "abstract": 4,
+  "dup": 8,
+  "inst": 16
+ },
+ "field_flags": {
+  "static": 1,
+  "const": 2,
+  "readonly": 4,
+  "offset_valid": 8,
+  "thread_static": 16
+ },
+ "script": {
+  "methods": 1085966,
+  "metadata": 45586,
+  "inst_argc_filled": 677905
+ },
+ "rva": {
+  "min": "0xb5bf7a4",
+  "max": "0x1a8d1568"
+ },
+ "timing_s": {
+  "dump_cs": 11.4,
+  "script_json": 14.8
+ },
+ "peak_rss_mb": 1298.1,
+ "files": {
+  "rvdb": 13144908
+ }
+}

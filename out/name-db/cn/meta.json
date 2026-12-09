@@ -1,0 +1,85 @@
+{
+ "generator": "bdb-1",
+ "build": "cn",
+ "packages": [
+  "com.manjuu.promilia",
+  "com.manjuu.promilia.bilibili"
+ ],
+ "note": "官服 + B 服：dump 逐字节相同，共用一套名字库",
+ "generated": "2026-12-08T12:52:57+0800",
+ "source": "/storage/emulated/0/蓝原/com.manjuu.promilia",
+ "inputs": {
+  "script.json": {
+   "size": 526427271,
+   "sha256": "f7d45e5f22d5956628291f25017b166a2af8fb1bdf969f70c99e3667ad429242"
+  },
+  "dump.cs": {
+   "size": 160896354,
+   "sha256": "f43b025779e698b9115f92607a1b7deafb9b642a865f43a55c80d312816e19ca"
+  }
+ },
+ "mode": "script.json+dump.cs",
+ "counts": {
+  "classes": 118747,
+  "methods": 1085966,
+  "fields": 289941
+ },
+ "class_flags": {
+  "abstract": 1,
+  "sealed": 2,
+  "valuetype": 4,
+  "interface": 8,
+  "enum": 16,
+  "static": 32,
+  "from_dump": 64
+ },
+ "method_flags": {
+  "static": 1,
+  "virtual": 2,
+  "abstract": 4,
+  "dup": 8,
+  "inst": 16
+ },
+ "field_flags": {
+  "static": 1,
+  "const": 2,
+  "readonly": 4,
+  "offset_valid": 8,
+  "thread_static": 16
+ },
+ "key_format": {
+  "method": "Namespace.Class::Method(argc)",
+  "field": "Namespace.Class::field"
+ },
+ "unmatched_types": 66917,
+ "dup_class_names": 137,
+ "argc_check": {
+  "checked_vs_dumpcs": 366169,
+  "argc_mismatch": 0
+ },
+ "dup_method_keys": 25320,
+ "flag_matched_methods": 366169,
+ "timing_s": {
+  "hash": 1.0,
+  "script_json": 21.1,
+  "dump_cs": 10.4,
+  "total": 41.6
+ },
+ "peak_rss_mb": 1249.8,
+ "selftest": {
+  "counts_ok": true,
+  "lookup": 2482,
+  "lookup_bad": 0,
+  "vs_dumpcs_rva_checked": 676,
+  "vs_dumpcs_rva_mismatch": 0,
+  "vs_metadata_slots_checked": 3000,
+  "vs_metadata_slots_mismatch": 0,
+  "field_lookup": 1049,
+  "field_lookup_bad": 0,
+  "ok": true
+ },
+ "files": {
+  "name.kdb": 12557020,
+  "names.json.gz": 13919824
+ }
+}

@@ -1,0 +1,114 @@
+{
+ "pkg": "com.manjuu.promilia",
+ "note": "格式样例；完整查询用 python3 tools/rvadb/dump.py",
+ "methods": [
+  {
+   "key": "Lens.Gameplay.DormProcess.DormProcessQteBtnView.<>c__DisplayClass32_0::<PlayFailAnimThen>b__0(1)",
+   "rva": "0x1059e484",
+   "ret": "void",
+   "params": "float",
+   "static": false,
+   "inst": false
+  },
+  {
+   "key": "Lens.Gameplay.DormProcess.DormProcessQteBtnView.<>c__DisplayClass32_0::<PlayFailAnimThen>b__0(1)",
+   "rva": "0x1059e484",
+   "ret": "void",
+   "params": "float",
+   "static": false,
+   "inst": false
+  },
+  {
+   "key": "Pathfinding.Jobs.JobParallelForBatchedExtensions.ParallelForBatchJobStruct.ExecuteJobFunction<JobRVO<ArbitraryMovementPlane>>::BeginInvoke(7)",
+   "rva": "0x14bd6694",
+   "ret": "",
+   "params": "",
+   "static": false,
+   "inst": true
+  },
+  {
+   "key": "Pathfinding.Jobs.JobParallelForBatchedExtensions.ParallelForBatchJobStruct.ExecuteJobFunction<JobRVO<ArbitraryMovementPlane>>::EndInvoke(3)",
+   "rva": "0x14bd67d4",
+   "ret": "",
+   "params": "",
+   "static": false,
+   "inst": true
+  },
+  {
+   "key": "System.Collections.Generic.Dictionary.KeyCollection<object, VertexAttribute>::System.Collections.Generic.ICollection<TKey>.Clear(0)",
+   "rva": "0x15477120",
+   "ret": "",
+   "params": "",
+   "static": false,
+   "inst": true
+  },
+  {
+   "key": "System.Collections.Generic.Dictionary.KeyCollection<object, VertexAttribute>::System.Collections.Generic.IEnumerable<TKey>.GetEnumerator(0)",
+   "rva": "0x1547716c",
+   "ret": "",
+   "params": "",
+   "static": false,
+   "inst": true
+  },
+  {
+   "key": "System.Nullable<TDHomeCropType>::GetValueOrDefault(1)",
+   "rva": "0x169f1ca4",
+   "ret": "",
+   "params": "",
+   "static": false,
+   "inst": true
+  },
+  {
+   "key": "System.Nullable<TDHomeCropType>::UnboxExact(1)",
+   "rva": "0x169f1f90",
+   "ret": "",
+   "params": "",
+   "static": false,
+   "inst": true
+  }
+ ],
+ "fields": [
+  {
+   "key": "Lens.Gameplay.DormProcess.DormProcessQteBtnView.<>c__DisplayClass32_0::callback",
+   "offset": 16,
+   "type": "Action",
+   "static": false
+  },
+  {
+   "key": "Lens.Gameplay.DormProcess.DormProcessQteBtnView.<>c__DisplayClass32_0::callback",
+   "offset": 16,
+   "type": "Action",
+   "static": false
+  }
+ ],
+ "classes": [
+  {
+   "key": "Lens.Gameplay.DormProcess.DormProcessQteBtnView.<>c__DisplayClass32_0",
+   "token": "0x2001153",
+   "type_info_rva": "0x1bfe30d0",
+   "methods": 2,
+   "fields": 1
+  },
+  {
+   "key": "Pathfinding.Jobs.JobParallelForBatchedExtensions.ParallelForBatchJobStruct.ExecuteJobFunction<JobRVO<ArbitraryMovementPlane>>",
+   "token": "0x0",
+   "type_info_rva": null,
+   "methods": 4,
+   "fields": 0
+  },
+  {
+   "key": "System.Collections.Generic.Dictionary.KeyCollection<object, VertexAttribute>",
+   "token": "0x0",
+   "type_info_rva": null,
+   "methods": 14,
+   "fields": 0
+  },
+  {
+   "key": "System.Nullable<TDHomeCropType>",
+   "token": "0x0",
+   "type_info_rva": null,
+   "methods": 13,
+   "fields": 0
+  }
+ ]
+}

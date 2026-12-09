@@ -1,0 +1,368 @@
+{
+ "pkg": "com.manjuu.promilia.bilibili",
+ "generated": "2026-12-08T15:10:51+0800",
+ "checks": {
+  "header.size_64": {
+   "ok": true,
+   "detail": ""
+  },
+  "struct.size_cls_36": {
+   "ok": true,
+   "detail": ""
+  },
+  "struct.size_mth_24": {
+   "ok": true,
+   "detail": ""
+  },
+  "struct.size_fld_20": {
+   "ok": true,
+   "detail": ""
+  },
+  "counts_vs_meta": {
+   "ok": true,
+   "detail": "108789/1085966/289941"
+  },
+  "crc32": {
+   "ok": true,
+   "detail": ""
+  },
+  "raw_len": {
+   "ok": true,
+   "detail": ""
+  },
+  "sections_fit": {
+   "ok": true,
+   "detail": ""
+  },
+  "strings_nul_terminated": {
+   "ok": true,
+   "detail": "class_bad=0 method_field_bad=0"
+  },
+  "sorted_classes": {
+   "ok": true,
+   "detail": ""
+  },
+  "sorted_methods_per_class": {
+   "ok": true,
+   "detail": ""
+  },
+  "sorted_fields_per_class": {
+   "ok": true,
+   "detail": ""
+  },
+  "lookup_method_parity": {
+   "ok": true,
+   "detail": "20/20"
+  },
+  "lookup_field_parity": {
+   "ok": true,
+   "detail": "20/20"
+  },
+  "miss_returns_none": {
+   "ok": true,
+   "detail": ""
+  },
+  "malformed_key": {
+   "ok": true,
+   "detail": ""
+  },
+  "argc_wildcard": {
+   "ok": true,
+   "detail": "46/46"
+  }
+ },
+ "samples": [
+  {
+   "key": "Lens.Gameplay.Modules.BigWorld.WorldCommonCamera.MultiSequenceComponent::ResetState(0)",
+   "rva": "0xc240db8",
+   "cpp_sim_rva": "0xc240db8",
+   "inst": false,
+   "ok": true
+  },
+  {
+   "key": "System.Func<KeyValuePair<int, object>, ValueTuple<uint, uint>>::EndInvoke(1)",
+   "rva": "0x14d8293c",
+   "cpp_sim_rva": "0x14d8293c",
+   "inst": true,
+   "ok": true
+  },
+  {
+   "key": "System.Linq.Enumerable.Iterator<PTriangle>::get_Current(0)",
+   "rva": "0x152faf38",
+   "cpp_sim_rva": "0x152faf38",
+   "inst": true,
+   "ok": true
+  },
+  {
+   "key": "Unity.Collections.LowLevel.Unsafe.UnsafeUtility.TypeFlagsCache<CompactVoxelSpan>::.cctor(0)",
+   "rva": "0x1872b670",
+   "cpp_sim_rva": "0x1872b670",
+   "inst": true,
+   "ok": true
+  },
+  {
+   "key": "Azur.Gameplay.PlayerModule.FriendManager.<>c::.cctor(0)",
+   "rva": "0xe75b0cc",
+   "cpp_sim_rva": "0xe75b0cc",
+   "inst": false,
+   "ok": true
+  },
+  {
+   "key": "System.Linq.Enumerable.WhereSelectListIterator<PTriangle, float3>::Clone(0)",
+   "rva": "0x18fdc9ec",
+   "cpp_sim_rva": "0x18fdc9ec",
+   "inst": true,
+   "ok": true
+  },
+  {
+   "key": "System.Collections.Generic.List<NativeSlice<CopyClosingMeshJobData>>::System.Collections.IList.Contains(1)",
+   "rva": "0x15692e9c",
+   "cpp_sim_rva": "0x15692e9c",
+   "inst": true,
+   "ok": true
+  },
+  {
+   "key": "Lens.Gameplay.Modules.BigWorld.FluentBlackBoard::HasVector3Parameter(1)",
+   "rva": "0xba44bd8",
+   "cpp_sim_rva": "0xba44bd8",
+   "inst": false,
+   "ok": true
+  },
+  {
+   "key": "System.Collections.Generic.EqualityComparer<BoundingSphere>::get_Default(0)",
+   "rva": "0x1471aa6c",
+   "cpp_sim_rva": "0x1471aa6c",
+   "inst": true,
+   "ok": true
+  },
+  {
+   "key": "System.Linq.Enumerable.WhereSelectEnumerableIterator<float3, int>::.ctor(3)",
+   "rva": "0x18f656c8",
+   "cpp_sim_rva": "0x18f656c8",
+   "inst": true,
+   "ok": true
+  },
+  {
+   "key": "System.Collections.Generic.GenericEqualityComparer<uint>::LastIndexOf(4)",
+   "rva": "0x14e6562c",
+   "cpp_sim_rva": "0x14e6562c",
+   "inst": true,
+   "ok": true
+  },
+  {
+   "key": "Lens.Gameplay.UI.CellBottomGamepadCutParam::.ctor(0)",
+   "rva": "0xcc68b4c",
+   "cpp_sim_rva": "0xcc68b4c",
+   "inst": false,
+   "ok": true
+  },
+  {
+   "key": "System.Collections.Generic.GenericComparer<MyFloat>::GetHashCode(0)",
+   "rva": "0x14e098ec",
+   "cpp_sim_rva": "0x14e098ec",
+   "inst": true,
+   "ok": true
+  },
+  {
+   "key": "Azur.Gameplay.Table.TDSpecies::get_name(0)",
+   "rva": "0xe2e1f30",
+   "cpp_sim_rva": "0xe2e1f30",
+   "inst": false,
+   "ok": true
+  },
+  {
+   "key": "Unity.Collections.NativeArray<RendererData>::.ctor(2)",
+   "rva": "0x166562e8",
+   "cpp_sim_rva": "0x166562e8",
+   "inst": true,
+   "ok": true
+  },
+  {
+   "key": "LClickAreaToShowUI::HideUI(0)",
+   "rva": "0xb757f24",
+   "cpp_sim_rva": "0xb757f24",
+   "inst": false,
+   "ok": true
+  },
+  {
+   "key": "Cysharp.Text.Utf16ValueStringBuilder.<>c__172<DateTimeOffset>::<CreateNullableFormatter>b__172_0(4)",
+   "rva": "0x13e1ce60",
+   "cpp_sim_rva": "0x13e1ce60",
+   "inst": true,
+   "ok": true
+  },
+  {
+   "key": "AzurEngine.Streaming.HLOD.Runtime.BrgTileCoord::GetHashCode(0)",
+   "rva": "0xf2c5e08",
+   "cpp_sim_rva": "0xf2c5e08",
+   "inst": false,
+   "ok": true
+  },
+  {
+   "key": "System.Array.InternalEnumerator<KeyValuePair<ValueTuple<int, Int32Enum>, object>>::Dispose(0)",
+   "rva": "0x15087810",
+   "cpp_sim_rva": "0x15087810",
+   "inst": true,
+   "ok": true
+  },
+  {
+   "key": "System.Nullable<TDHomeTalent>::.ctor(1)",
+   "rva": "0x169fa438",
+   "cpp_sim_rva": "0x169fa438",
+   "inst": true,
+   "ok": true
+  }
+ ],
+ "field_samples": [
+  {
+   "key": "Lens.Gameplay.Modules.BigWorld.EntityManager.<>c__DisplayClass267_0::callback",
+   "offset": 24,
+   "offset_valid": true,
+   "cpp_sim_offset": 24,
+   "ok": true
+  },
+  {
+   "key": "YooAsset.InitializeParameters::BundleLoadingMaxConcurrency",
+   "offset": 16,
+   "offset_valid": true,
+   "cpp_sim_offset": 16,
+   "ok": true
+  },
+  {
+   "key": "Intel.XeSS.xess_logging_level_t::value__",
+   "offset": 0,
+   "offset_valid": true,
+   "cpp_sim_offset": 0,
+   "ok": true
+  },
+  {
+   "key": "System.Collections.ArrayList.SyncArrayList::_list",
+   "offset": 40,
+   "offset_valid": true,
+   "cpp_sim_offset": 40,
+   "ok": true
+  },
+  {
+   "key": "DDTCamera::m_Camera",
+   "offset": 32,
+   "offset_valid": true,
+   "cpp_sim_offset": 32,
+   "ok": true
+  },
+  {
+   "key": "Lens.UIOutline.UIFX.OutlineDirection::Outside",
+   "offset": -1,
+   "offset_valid": false,
+   "cpp_sim_offset": null,
+   "ok": true
+  },
+  {
+   "key": "System.Linq.Enumerable.<SelectManyIterator>d__21<TSource, TCollection, TResult>::<index>5__2",
+   "offset": 0,
+   "offset_valid": true,
+   "cpp_sim_offset": 0,
+   "ok": true
+  },
+  {
+   "key": "Azur.Gameplay.MusicGame.MusicGameConst::ScoreRateSSSNameP",
+   "offset": -1,
+   "offset_valid": false,
+   "cpp_sim_offset": null,
+   "ok": true
+  },
+  {
+   "key": "Azur.Core.MMap.ConfigResourceMapIndex::_pointerOffset",
+   "offset": 0,
+   "offset_valid": true,
+   "cpp_sim_offset": 0,
+   "ok": true
+  },
+  {
+   "key": "Lens.Gameplay.Modules.BigWorld.TrackGroupHideData::TrackGroupHideMask",
+   "offset": 16,
+   "offset_valid": true,
+   "cpp_sim_offset": 16,
+   "ok": true
+  },
+  {
+   "key": "Azur.Gameplay.Table.TDPetStarsoulTable.StarSoulRowData::node",
+   "offset": 4,
+   "offset_valid": true,
+   "cpp_sim_offset": 4,
+   "ok": true
+  },
+  {
+   "key": "Lens.Gameplay.Managers.AttributeManager.<>c__DisplayClass21_0::res",
+   "offset": 16,
+   "offset_valid": true,
+   "cpp_sim_offset": 16,
+   "ok": true
+  },
+  {
+   "key": "NativeArray.Enumerator<T>::value",
+   "offset": 0,
+   "offset_valid": true,
+   "cpp_sim_offset": 0,
+   "ok": true
+  },
+  {
+   "key": "Lens.Gameplay.UI.PageBigMap.<>c__DisplayClass686_0::<>4__this",
+   "offset": 16,
+   "offset_valid": true,
+   "cpp_sim_offset": 16,
+   "ok": true
+  },
+  {
+   "key": "Lens.Gameplay.Modules.Azur.EngineFunctionWrapManager::m_CameraNoDampingTransitionTimer",
+   "offset": 88,
+   "offset_valid": true,
+   "cpp_sim_offset": 88,
+   "ok": true
+  },
+  {
+   "key": "Lens.Gameplay.UI.MapExplorationSummaryCellData::Name",
+   "offset": 24,
+   "offset_valid": true,
+   "cpp_sim_offset": 24,
+   "ok": true
+  },
+  {
+   "key": "Lens.Gameplay.DormProcess.DormProcessOrderedDictionary<TKey, TValue>::_keys",
+   "offset": 0,
+   "offset_valid": true,
+   "cpp_sim_offset": 0,
+   "ok": true
+  },
+  {
+   "key": "UnityEngine.GUIGridSizer::m_MinButtonHeight",
+   "offset": 88,
+   "offset_valid": true,
+   "cpp_sim_offset": 88,
+   "ok": true
+  },
+  {
+   "key": "System.Net.NetworkInformation.PrefixOrigin::Manual",
+   "offset": -1,
+   "offset_valid": false,
+   "cpp_sim_offset": null,
+   "ok": true
+  },
+  {
+   "key": "Lens.Gameplay.UI.PetDuel.ModuleKiBoList::enemyKiBoList",
+   "offset": 296,
+   "offset_valid": true,
+   "cpp_sim_offset": 296,
+   "ok": true
+  }
+ ],
+ "notes": [
+  "C++ 侧未校验 header.crc32（Python Reader 校验）；建议 Init 时补 crc32。",
+  "C++ Ready() 未就绪时所有查询返回 false，Python Reader 没有这个前提。",
+  "C++ LookupField 要求 field flags bit3(offset_valid)，会跳过 const/无 offset 字段；Python find_field 会返回 offset=-1，两者语义不同（C++ 更严格）。",
+  "C++ 用整文件 fread + uncompress（峰值约 文件大小 + raw body），不是 mmap；13.9MB 压缩/62MB 解压，单进程可接受。",
+  "C++ 查找按类内线性扫描（方法数一般几十~几百）；Python 参考同样线性，结果一致。",
+  "类名排序假设：表按 UTF-8 字节序排序；类名均为 ASCII，Python 的 str 排序与字节序一致。"
+ ],
+ "ok": true,
+ "elapsed_s": 3.0
+}

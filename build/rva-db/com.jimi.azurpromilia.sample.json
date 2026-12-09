@@ -1,0 +1,114 @@
+{
+ "pkg": "com.jimi.azurpromilia",
+ "note": "格式样例；完整查询用 python3 tools/rvadb/dump.py",
+ "methods": [
+  {
+   "key": "Lens.Gameplay.DormProcess.DormProcessDynaPropMixer::OnGraphStop(1)",
+   "rva": "0x1051445c",
+   "ret": "void",
+   "params": "Playable",
+   "static": false,
+   "inst": false
+  },
+  {
+   "key": "Lens.Gameplay.DormProcess.DormProcessDynaPropMixer::OnRuntimeProcessFrame(3)",
+   "rva": "0x10514734",
+   "ret": "void",
+   "params": "Playable,FrameData,object",
+   "static": false,
+   "inst": false
+  },
+  {
+   "key": "Pathfinding.Jobs.JobDependencyAnalyzer<JobReadNodeData>::GetDependencies(4)",
+   "rva": "0x152c84fc",
+   "ret": "",
+   "params": "",
+   "static": false,
+   "inst": true
+  },
+  {
+   "key": "Pathfinding.Jobs.JobDependencyAnalyzer<JobReadNodeData>::HasHash(3)",
+   "rva": "0x152c8414",
+   "ret": "",
+   "params": "",
+   "static": false,
+   "inst": true
+  },
+  {
+   "key": "System.Collections.Generic.Dictionary.KeyCollection<object, TDGachaPool>::System.Collections.Generic.ICollection<TKey>.Clear(0)",
+   "rva": "0x15424f88",
+   "ret": "",
+   "params": "",
+   "static": false,
+   "inst": true
+  },
+  {
+   "key": "System.Collections.Generic.Dictionary.KeyCollection<object, TDGachaPool>::System.Collections.Generic.IEnumerable<TKey>.GetEnumerator(0)",
+   "rva": "0x15424fd4",
+   "ret": "",
+   "params": "",
+   "static": false,
+   "inst": true
+  },
+  {
+   "key": "System.Nullable<TDHomeBuildingBuffWorld>::GetValueOrDefault(1)",
+   "rva": "0x1699ecf4",
+   "ret": "",
+   "params": "",
+   "static": false,
+   "inst": true
+  },
+  {
+   "key": "System.Nullable<TDHomeBuildingBuffWorld>::UnboxExact(1)",
+   "rva": "0x1699efe0",
+   "ret": "",
+   "params": "",
+   "static": false,
+   "inst": true
+  }
+ ],
+ "fields": [
+  {
+   "key": "Lens.Gameplay.DormProcess.DormProcessDynaPropMixer::m_DrivenClip",
+   "offset": 24,
+   "type": "AnimationClip",
+   "static": false
+  },
+  {
+   "key": "Lens.Gameplay.DormProcess.DormProcessDynaPropMixer::m_DrivenClipSpeed",
+   "offset": 32,
+   "type": "float",
+   "static": false
+  }
+ ],
+ "classes": [
+  {
+   "key": "Lens.Gameplay.DormProcess.DormProcessDynaPropMixer",
+   "token": "0x2001129",
+   "type_info_rva": null,
+   "methods": 4,
+   "fields": 3
+  },
+  {
+   "key": "Pathfinding.Jobs.JobDependencyAnalyzer<JobReadNodeData>",
+   "token": "0x0",
+   "type_info_rva": null,
+   "methods": 7,
+   "fields": 0
+  },
+  {
+   "key": "System.Collections.Generic.Dictionary.KeyCollection<object, TDGachaPool>",
+   "token": "0x0",
+   "type_info_rva": null,
+   "methods": 14,
+   "fields": 0
+  },
+  {
+   "key": "System.Nullable<TDHomeBuildingBuffWorld>",
+   "token": "0x0",
+   "type_info_rva": null,
+   "methods": 13,
+   "fields": 0
+  }
+ ]
+}

@@ -1,0 +1,81 @@
+{
+ "generator": "rvadb-1",
+ "pkg": "pc",
+ "platform": "pc",
+ "generated": "2026-12-08T15:06:58+0800",
+ "source": "/storage/emulated/0/蓝原/pc",
+ "format": "RVDB1",
+ "compress": "zlib",
+ "inputs": {
+  "dump.cs": {
+   "size": 129468629,
+   "sha256": "f623c29078839ab30c20a2822b98c07bdfbdda65da0004ff44a4309bda2561ed"
+  },
+  "script.json": {
+   "size": 525140778
+  }
+ },
+ "key_format": {
+  "class": "Namespace.Class",
+  "method": "Namespace.Class::Method(argc)",
+  "field": "Namespace.Class::field"
+ },
+ "counts": {
+  "classes": 86878,
+  "synthetic_inst_classes": 34964,
+  "methods": 612856,
+  "fields": 289492,
+  "direct_method_lines": 435369,
+  "direct_rva_nonempty": 406678,
+  "direct_rva_empty": 28691,
+  "inst_rva_entries": 206956,
+  "inst_resolved": 206956,
+  "inst_unresolved": 0,
+  "dedup_dropped": 778,
+  "inst_iface_shortened": 246,
+  "classes_with_type_slot": 24737,
+  "classes_with_var_slot": 5358
+ },
+ "class_flags": {
+  "abstract": 1,
+  "sealed": 2,
+  "valuetype": 4,
+  "interface": 8,
+  "enum": 16,
+  "static": 32,
+  "from_dump": 64,
+  "inst": 128,
+  "dupname": 256
+ },
+ "method_flags": {
+  "static": 1,
+  "virtual": 2,
+  "abstract": 4,
+  "dup": 8,
+  "inst": 16
+ },
+ "field_flags": {
+  "static": 1,
+  "const": 2,
+  "readonly": 4,
+  "offset_valid": 8,
+  "thread_static": 16
+ },
+ "script": {
+  "methods": 1086608,
+  "metadata": 45611,
+  "inst_argc_filled": 205812
+ },
+ "rva": {
+  "min": "0x1584000",
+  "max": "0xd414ff0"
+ },
+ "timing_s": {
+  "dump_cs": 11.3,
+  "script_json": 20.3
+ },
+ "peak_rss_mb": 988.7,
+ "files": {
+  "rvdb": 10188277
+ }
+}

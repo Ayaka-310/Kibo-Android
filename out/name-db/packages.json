@@ -1,0 +1,70 @@
+{
+ "generator": "bdb-1",
+ "generated": "2026-12-08T12:54:22+0800",
+ "builds": {
+  "cn": {
+   "dump": "com.manjuu.promilia",
+   "note": "官服 + B 服：dump 逐字节相同，共用一套名字库",
+   "packages": [
+    "com.manjuu.promilia",
+    "com.manjuu.promilia.bilibili"
+   ],
+   "counts": {
+    "classes": 118747,
+    "methods": 1085966,
+    "fields": 289941
+   },
+   "inputs": {
+    "script.json": {
+     "size": 526427271,
+     "sha256": "f7d45e5f22d5956628291f25017b166a2af8fb1bdf969f70c99e3667ad429242"
+    },
+    "dump.cs": {
+     "size": 160896354,
+     "sha256": "f43b025779e698b9115f92607a1b7deafb9b642a865f43a55c80d312816e19ca"
+    }
+   },
+   "files": {
+    "name.kdb": 12557020,
+    "names.json.gz": 13919824
+   },
+   "kdb": "cn/name.kdb",
+   "kdb_sha256": "cb0fc28751f9698a45bfd267d4442457ff2785d5dae88d1867ae19ccdab787c1",
+   "selftest_ok": true
+  },
+  "intl": {
+   "dump": "com.jimi.azurpromilia",
+   "note": "国际服：另一套构建",
+   "packages": [
+    "com.jimi.azurpromilia"
+   ],
+   "counts": {
+    "classes": 118730,
+    "methods": 1084963,
+    "fields": 289709
+   },
+   "inputs": {
+    "script.json": {
+     "size": 525914158,
+     "sha256": "c36e342c9c960ae0f30ab76570bf8f277a9e24292e650ad20713d406a306c11b"
+    },
+    "dump.cs": {
+     "size": 160759262,
+     "sha256": "2734ba57a1b6386b74432bf4c2c164bf5ec6024c5eaee0db5d4fb98a10f711f6"
+    }
+   },
+   "files": {
+    "name.kdb": 12547076,
+    "names.json.gz": 13907436
+   },
+   "kdb": "intl/name.kdb",
+   "kdb_sha256": "597d3ff8dcd7b13166ef3a9139d94a55b2b2a4964a65d01e711396e00b0d2b3a",
+   "selftest_ok": true
+  }
+ },
+ "packages": {
+  "com.manjuu.promilia": "cn",
+  "com.manjuu.promilia.bilibili": "cn",
+  "com.jimi.azurpromilia": "intl"
+ }
+}

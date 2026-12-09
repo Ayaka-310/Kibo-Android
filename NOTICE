@@ -1,0 +1,20 @@
+Kibo-Android
+Copyright (C) 2026 Kibo-Android contributors
+
+Android port implemented by deepseek-v4.1-Flash (AI-assisted development).
+
+This project is a derivative work of Kibo (https://github.com/CabbirdAP/Kibo),
+Copyright (C) Cabbird 开发团队, licensed under the GNU Affero General Public
+License v3.0.
+
+The original project's LICENSE and this NOTICE must be preserved in all
+distributions. If you distribute binaries built from this repository, you must
+also make the complete corresponding source code available to recipients,
+as required by AGPL-3.0.
+
+Third-party components:
+- Dear ImGui (MIT)
+- LSPosed / Xposed API (Apache-2.0)
+- ShadowHook (Apache-2.0)
+- MinHook (BSD-2-Clause)
+- nlohmann/json (MIT)

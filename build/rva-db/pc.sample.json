@@ -1,0 +1,126 @@
+{
+ "pkg": "pc",
+ "note": "格式样例；完整查询用 python3 tools/rvadb/dump.py",
+ "methods": [
+  {
+   "key": "EffectEmitter.<DoEmitTime>d__64::System.Collections.Generic.IEnumerator<System.Object>.get_Current(0)",
+   "rva": "0x62745d0",
+   "ret": "object",
+   "params": "",
+   "static": false,
+   "inst": false
+  },
+  {
+   "key": "EffectEmitter.<DoEmitTime>d__64::System.Collections.IEnumerator.get_Current(0)",
+   "rva": "0x62746a0",
+   "ret": "object",
+   "params": "",
+   "static": false,
+   "inst": false
+  },
+  {
+   "key": "Lens.Gameplay.UI.CellNewTaskItemData::.ctor(0)",
+   "rva": "0x3369270",
+   "ret": "void",
+   "params": "",
+   "static": false,
+   "inst": false
+  },
+  {
+   "key": "Lens.Gameplay.UI.CellNewTaskItemData::.ctor(0)",
+   "rva": "0x3369270",
+   "ret": "void",
+   "params": "",
+   "static": false,
+   "inst": false
+  },
+  {
+   "key": "System.Collections.Generic.Dictionary.KeyCollection.Enumerator<ValueTuple<int, int, int, int>, TDGameEventsCulTrial>::MoveNext(0)",
+   "rva": "0x868b480",
+   "ret": "",
+   "params": "",
+   "static": false,
+   "inst": true
+  },
+  {
+   "key": "System.Collections.Generic.Dictionary.KeyCollection.Enumerator<ValueTuple<int, int, int, int>, TDGameEventsCulTrial>::MoveNext(0)",
+   "rva": "0x868b480",
+   "ret": "",
+   "params": "",
+   "static": false,
+   "inst": true
+  },
+  {
+   "key": "System.Predicate<TDHomeBlock>::BeginInvoke(3)",
+   "rva": "0x9d49b10",
+   "ret": "",
+   "params": "",
+   "static": false,
+   "inst": true
+  },
+  {
+   "key": "System.Predicate<TDHomeBlock>::BeginInvoke(3)",
+   "rva": "0x9d49b10",
+   "ret": "",
+   "params": "",
+   "static": false,
+   "inst": true
+  }
+ ],
+ "fields": [
+  {
+   "key": "EffectEmitter.<DoEmitTime>d__64::<>2__current",
+   "offset": 24,
+   "type": "object",
+   "static": false
+  },
+  {
+   "key": "EffectEmitter.<DoEmitTime>d__64::<>4__this",
+   "offset": 32,
+   "type": "EffectEmitter",
+   "static": false
+  },
+  {
+   "key": "Lens.Gameplay.UI.CellNewTaskItemData::isNewTask",
+   "offset": 25,
+   "type": "bool",
+   "static": false
+  },
+  {
+   "key": "Lens.Gameplay.UI.CellNewTaskItemData::nodeId",
+   "offset": 20,
+   "type": "int",
+   "static": false
+  }
+ ],
+ "classes": [
+  {
+   "key": "EffectEmitter.<DoEmitTime>d__64",
+   "token": "0x20002b5",
+   "type_info_rva": "0x10d23d18",
+   "methods": 6,
+   "fields": 3
+  },
+  {
+   "key": "Lens.Gameplay.UI.CellNewTaskItemData",
+   "token": "0x2003b6d",
+   "type_info_rva": "0x11019490",
+   "methods": 1,
+   "fields": 4
+  },
+  {
+   "key": "System.Collections.Generic.Dictionary.KeyCollection.Enumerator<ValueTuple<int, int, int, int>, TDGameEventsCulTrial>",
+   "token": "0x0",
+   "type_info_rva": null,
+   "methods": 1,
+   "fields": 0
+  },
+  {
+   "key": "System.Predicate<TDHomeBlock>",
+   "token": "0x0",
+   "type_info_rva": null,
+   "methods": 1,
+   "fields": 0
+  }
+ ]
+}

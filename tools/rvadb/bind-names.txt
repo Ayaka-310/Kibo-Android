@@ -1,0 +1,8 @@
+# Kibo Bind 名字抽查名单（一行一个方法名；# 后为注释）
+# report.py 用这份名单统计各平台覆盖；换成完整 Kibo Bind 表即可（写 类::方法 也行，见 docs）。
+GetBattlePropertyData
+set_targetFrameRate
+get_ControllingEntity
+get_fieldOfView
+GetWeatherList
+SamplePosition

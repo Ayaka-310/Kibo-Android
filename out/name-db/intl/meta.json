@@ -1,0 +1,84 @@
+{
+ "generator": "bdb-1",
+ "build": "intl",
+ "packages": [
+  "com.jimi.azurpromilia"
+ ],
+ "note": "国际服：另一套构建",
+ "generated": "2026-12-08T12:54:01+0800",
+ "source": "/storage/emulated/0/蓝原/com.jimi.azurpromilia",
+ "inputs": {
+  "script.json": {
+   "size": 525914158,
+   "sha256": "c36e342c9c960ae0f30ab76570bf8f277a9e24292e650ad20713d406a306c11b"
+  },
+  "dump.cs": {
+   "size": 160759262,
+   "sha256": "2734ba57a1b6386b74432bf4c2c164bf5ec6024c5eaee0db5d4fb98a10f711f6"
+  }
+ },
+ "mode": "script.json+dump.cs",
+ "counts": {
+  "classes": 118730,
+  "methods": 1084963,
+  "fields": 289709
+ },
+ "class_flags": {
+  "abstract": 1,
+  "sealed": 2,
+  "valuetype": 4,
+  "interface": 8,
+  "enum": 16,
+  "static": 32,
+  "from_dump": 64
+ },
+ "method_flags": {
+  "static": 1,
+  "virtual": 2,
+  "abstract": 4,
+  "dup": 8,
+  "inst": 16
+ },
+ "field_flags": {
+  "static": 1,
+  "const": 2,
+  "readonly": 4,
+  "offset_valid": 8,
+  "thread_static": 16
+ },
+ "key_format": {
+  "method": "Namespace.Class::Method(argc)",
+  "field": "Namespace.Class::field"
+ },
+ "unmatched_types": 66882,
+ "dup_class_names": 136,
+ "argc_check": {
+  "checked_vs_dumpcs": 365763,
+  "argc_mismatch": 0
+ },
+ "dup_method_keys": 25308,
+ "flag_matched_methods": 365763,
+ "timing_s": {
+  "hash": 1.1,
+  "script_json": 20.6,
+  "dump_cs": 11.6,
+  "total": 42.1
+ },
+ "peak_rss_mb": 1574.6,
+ "selftest": {
+  "counts_ok": true,
+  "lookup": 2467,
+  "lookup_bad": 0,
+  "vs_dumpcs_rva_checked": 704,
+  "vs_dumpcs_rva_mismatch": 0,
+  "vs_metadata_slots_checked": 3000,
+  "vs_metadata_slots_mismatch": 0,
+  "field_lookup": 1025,
+  "field_lookup_bad": 0,
+  "ok": true
+ },
+ "files": {
+  "name.kdb": 12547076,
+  "names.json.gz": 13907436
+ }
+}

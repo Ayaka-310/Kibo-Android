@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.kibo.module"
+    android:versionCode="2"
+    android:versionName="0.1.1">
+
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="29" />
+
+    <!-- 悬浮窗（TYPE_APPLICATION_OVERLAY）；由 App 内引导用户授权 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+
+    <application
+        android:label="Kibo"
+        android:icon="@android:drawable/sym_def_app_icon"
+        android:extractNativeLibs="true"
+        android:hasCode="true"
+        android:allowBackup="false">
+
+        <!-- LSPosed 模块元数据（只注入三个服务器包） -->
+        <meta-data android:name="xposedmodule" android:value="true" />
+        <meta-data android:name="xposeddescription"
+            android:value="Kibo 悬浮窗骨架（M1：只做悬浮窗 UI，功能未启用）" />
+        <meta-data android:name="xposedminversion" android:value="93" />
+        <meta-data android:name="xposedscope"
+            android:value="com.manjuu.promilia;com.manjuu.promilia.bilibili;com.jimi.azurpromilia" />
+
+        <!-- 入口：无需游戏即可打开悬浮窗菜单，验收 UI -->
+        <activity
+            android:name="com.kibo.overlay.MainActivity"
+            android:label="Kibo"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- exported=true：LSPosed 注入到游戏进程后，由游戏进程拉起本服务自动显示悬浮窗 -->
+        <service
+            android:name="com.kibo.overlay.OverlayService"
+            android:exported="true"
+            android:stopWithTask="false" />
+    </application>
+</manifest>

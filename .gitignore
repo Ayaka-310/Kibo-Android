@@ -1,0 +1,27 @@
+# 构建产物
+build/*
+!build/rva-db/
+!build/rva-db/*.rvdb
+
+# 大文件/依赖压缩包（自行下载 NDK）
+tools/ndk.zip
+tools/*.zip
+
+# 二次构建缓存
+.cxx/
+.gradle/
+local.properties
+*.apk
+*.aab
+*.so
+*.o
+*.a
+*.log
+
+# 反编译中间产物（体积大、可按 docs 重新生成）
+tools/dump.cs
+tools/*.cs
+docs/*.cs
+
+# 第三方源码自带的 .git（避免变成 submodule）
+native/third_party/imgui/.git/
