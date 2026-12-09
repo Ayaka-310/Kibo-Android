@@ -388,6 +388,18 @@ std::string BuildStatusJson() {
       out += pos;
     }
   }
+  // 宿舍换装下拉：hero 列表 + 当前英雄可选项（游戏进程解析，悬浮窗只渲染）
+  {
+    std::string opts;
+    std::string err;
+    if (kibo::world::DormSelectionsCsv(&opts, &err) && !opts.empty()) {
+      out += ",\"selHero\":";
+      out += std::to_string(kibo::world::DormSelectedHero());
+      out += ",\"selOpts\":\"";
+      out += kibo::json::Escape(opts);
+      out += "\"";
+    }
+  }
   out += "}";
   return out;
 }

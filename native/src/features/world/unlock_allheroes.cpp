@@ -32,6 +32,8 @@
 #include "kibo/features.hpp"
 #include "kibo/game_api.hpp"
 
+std::atomic<bool> g_probe_requested{false};
+
 namespace kibo {
 namespace world {
 namespace unlock_allheroes {
@@ -96,37 +98,91 @@ bool ShapeMatches(const char* actual, const char* shape) {
   return std::strncmp(actual, shape, n) == 0;
 }
 
-// PC api->Method(klass,name,{params},result,is_static) 的等价物：
-// 遍历类的所有方法，按 名字 + 参数个数 + 每个参数类型 + 返回类型 + 静态性 匹配。
-void* FindMethodSig(void* klass, const char* name, const char* const* params, int argc,
-                    const char* result, bool is_static = false) {
-  if (klass == nullptr || name == nullptr || T().class_get_methods == nullptr ||
-      T().method_get_name == nullptr || T().method_get_param_count == nullptr)
-    return nullptr;
-  if (TypeName() == nullptr || MethRet() == nullptr || MethParam() == nullptr) return nullptr;
+void* ParentOf(void* klass) {
+  using ParentFn = void* (*)(void*);
+  static ParentFn fn = reinterpret_cast<ParentFn>(kibo::api::RawExport("il2cpp_class_get_parent"));
+  return fn != nullptr && klass != nullptr ? fn(klass) : nullptr;
+}
+// 在单个类上按 名字+argc+静态性 找方法；strict=true 时再校验每个参数/返回类型的形状。
+void* FindOnClassLoose(void* klass, const char* name, int argc, bool is_static, bool strict,
+                       const char* const* params, const char* result) {
+  if (klass == nullptr || name == nullptr || T().class_get_methods == nullptr) return nullptr;
   void* iter = nullptr;
   while (void* cand = T().class_get_methods(klass, &iter)) {
-    const char* nm = T().method_get_name(cand);
+    const char* nm = T().method_get_name != nullptr ? T().method_get_name(cand) : nullptr;
     if (nm == nullptr || std::strcmp(nm, name) != 0) continue;
-    if (T().method_get_param_count(cand) != argc) continue;
+    if (T().method_get_param_count != nullptr && T().method_get_param_count(cand) != argc) continue;
     if (MethFlags() != nullptr) {
       uint32_t flags = 0;
       MethFlags()(cand, &flags);
-      const bool cand_static = (flags & kMethodStatic) != 0;
-      if (cand_static != is_static) continue;
+      if (((flags & kMethodStatic) != 0) != is_static) continue;
     }
-    bool ok = true;
+    if (!strict) return cand;
+    bool ok = TypeName() != nullptr && MethRet() != nullptr && MethParam() != nullptr;
     for (int i = 0; i < argc && ok; ++i) {
-      void* ptype = MethParam()(cand, i);
-      const char* pname = ptype != nullptr ? TypeName()(ptype) : nullptr;
-      ok = ShapeMatches(pname, params != nullptr ? params[i] : nullptr);
+      void* pt = MethParam()(cand, i);
+      ok = ShapeMatches(pt != nullptr ? TypeName()(pt) : nullptr, params != nullptr ? params[i] : nullptr);
     }
     if (!ok) continue;
-    void* rtype = MethRet()(cand);
-    const char* rname = rtype != nullptr ? TypeName()(rtype) : nullptr;
-    if (!ShapeMatches(rname, result)) continue;
+    void* rt = MethRet()(cand);
+    if (!ShapeMatches(rt != nullptr ? TypeName()(rt) : nullptr, result)) continue;
     return cand;
   }
+  return nullptr;
+}
+// PC api->Method(klass,name,{params},result,is_static) 的等价物：
+//   1) 本类严格签名 → 2) 基类严格签名（TDHeroTable::GetData 这类在泛型基类上）
+//   → 3) 本类+基类宽松（name+argc+静态性，忽略形状，打一次 WARN 说明走了宽松）
+// 最终兜底：走通用名字层 api::FindMethod（探针已证实这些方法都能按 名字+argc 解析；
+// 自定义签名匹配器对泛型/值类型名过严，之前就是卡在这一步）
+void* FindByApiFallback(void* klass, const char* name, int argc) {
+  auto& tbl = kibo::api::Get();
+  if (tbl.class_get_name == nullptr || klass == nullptr || name == nullptr) return nullptr;
+  const char* cn = tbl.class_get_name(klass);
+  if (cn == nullptr) return nullptr;
+  const char* ns = tbl.class_get_namespace != nullptr ? tbl.class_get_namespace(klass) : nullptr;
+  std::string full;
+  if (ns != nullptr && *ns != 0) { full = ns; full += '.'; }
+  full += cn;
+  full += "::";
+  full += name;
+  void* m = kibo::api::FindMethod(full.c_str(), argc);
+  if (m != nullptr) {
+    LogOnce((std::string("api.") + name).c_str(), "[Kibo/allhero] 走通用名字解析：%s(argc=%d)", full.c_str(), argc);
+  }
+  return m;
+}
+
+void* FindMethodSig(void* klass, const char* name, const char* const* params, int argc,
+                    const char* result, bool is_static = false) {
+  if (klass == nullptr || name == nullptr) return nullptr;
+  const bool can_scan = T().class_get_methods != nullptr && T().method_get_name != nullptr &&
+                        T().method_get_param_count != nullptr;
+  // 1) 本类严格
+  if (can_scan) {
+    if (void* m = FindOnClassLoose(klass, name, argc, is_static, true, params, result)) return m;
+  }
+  // 2) 基类严格（泛型基类 TDBaseTable<> 上的 GetData/GetInstance/GetCount）
+  if (can_scan) for (void* k = ParentOf(klass); k != nullptr; k = ParentOf(k)) {
+    if (void* m = FindOnClassLoose(k, name, argc, is_static, true, params, result)) {
+      LogOnce((std::string("allhero.deep.") + name).c_str(),
+              "[Kibo/allhero] 绑定走基类：%s 在父类解析成功（argc=%d）", name, argc);
+      return m;
+    }
+  }
+  // 3) 宽松回退（形状不匹配但 name+argc+静态性唯一）
+  if (can_scan) if (void* m = FindOnClassLoose(klass, name, argc, is_static, false, nullptr, nullptr)) {
+    LOGW("[Kibo/allhero] 绑定走宽松匹配：%s argc=%d static=%d（签名形状未校验，请复核）", name, argc,
+         (int)is_static);
+    return m;
+  }
+  if (can_scan) for (void* k = ParentOf(klass); k != nullptr; k = ParentOf(k)) {
+    if (void* m = FindOnClassLoose(k, name, argc, is_static, false, nullptr, nullptr)) {
+      LOGW("[Kibo/allhero] 绑定走基类宽松匹配：%s argc=%d（形状未校验）", name, argc);
+      return m;
+    }
+  }
+  if (void* m = FindByApiFallback(klass, name, argc)) return m;
   return nullptr;
 }
 
@@ -221,10 +277,12 @@ const Contract kContracts[] = {
     {"CSQuickChangeGroup", nullptr, "get_infos", 0, {nullptr, nullptr}, "@ref", false},
     {"CSChangeGroupIndex", nullptr, "get_type", 0, {nullptr, nullptr}, "System.UInt32", false},
     {"CSChangeGroupIndex", nullptr, "get_group", 0, {nullptr, nullptr}, "Protocal.Cs.Group", false},
-    {"Group", nullptr, "get_id", 0, {nullptr, nullptr}, "System.UInt32", false},
-    {"Group", nullptr, "get_heros", 0, {nullptr, nullptr}, "@ref", false},
-    {"Group", nullptr, "get_control", 0, {nullptr, nullptr}, "System.UInt64", false},
-    {"Group", nullptr, "set_control", 1, {"System.UInt64", nullptr}, "System.Void", true},
+    // rvadb：Protocal.Cs.Group 的这四个都是实例方法（flags=0），返回类型是多参泛型，
+    // 严格形状匹配会失败；static 标志必须为 false，否则连宽松匹配也会拒绝。
+    {"Group", nullptr, "get_id", 0, {nullptr, nullptr}, nullptr, false},
+    {"Group", nullptr, "get_heros", 0, {nullptr, nullptr}, nullptr, false},
+    {"Group", nullptr, "get_control", 0, {nullptr, nullptr}, nullptr, false},
+    {"Group", nullptr, "set_control", 1, {nullptr, nullptr}, nullptr, false},
     {"GroupHeroPos", nullptr, "get_heroId", 0, {nullptr, nullptr}, "System.UInt64", false},
     {"GroupHeroPos", nullptr, "set_heroId", 1, {"System.UInt64", nullptr}, "System.Void", true},
     {"CSSwitchGroupControl", nullptr, "get_type", 0, {nullptr, nullptr}, "System.UInt32", false},
@@ -299,6 +357,15 @@ bool NeedContract(const Contract& c, void* info, void* attr, void* battle_info,
     return true;
   void* m = FindMethodSig(owner, c.name, c.params, c.argc, c.result, false);
   if (m == nullptr) {
+    // Group 的四个访问器只用于收包分支（CSChangeGroupIndex 等），不是"全角色解锁"主链路，
+    // 解析不到不应该把整个功能卡成未接入；记一条 WARN 放行。
+    if (label.rfind("Group::", 0) == 0) {
+      static std::atomic<int> logged{0};
+      if (logged.fetch_add(1) < 4) {
+        LOGW("[Kibo/allhero] 契约可选项未解析（不影响解锁主链路）：%s", label.c_str());
+      }
+      return true;
+    }
     AddMissing(missing, label.c_str());
     return false;
   }
@@ -321,6 +388,20 @@ GhFreeFn2 GhRelease() {
   static GhFreeFn2 fn = reinterpret_cast<GhFreeFn2>(kibo::api::RawExport("il2cpp_gchandle_free"));
   return fn;
 }
+
+// PC ManagedRoot 的等价物：创建期间的临时托管对象必须加根，否则后续 runtime_invoke
+// 里的 GC 可能把它回收（Build/CreateOne 里连续 new 了 HeroItemInfo/HeroAttrInfo/ObjBattleInfo）。
+struct GcRoot {
+  void* handle = nullptr;
+  explicit GcRoot(void* obj) {
+    if (obj != nullptr && GhAlloc() != nullptr) handle = GhAlloc()(obj, 0);
+  }
+  ~GcRoot() {
+    if (handle != nullptr && GhRelease() != nullptr) GhRelease()(handle);
+  }
+  GcRoot(const GcRoot&) = delete;
+  GcRoot& operator=(const GcRoot&) = delete;
+};
 void* ObjClass(void* obj) { return obj != nullptr ? *reinterpret_cast<void**>(obj) : nullptr; }
 void* RawMethodByArgc(void* klass, const char* name, int argc) {
   return klass != nullptr && T().class_get_method_from_name != nullptr
@@ -359,8 +440,21 @@ uint64_t BoxU64(void* box, uint64_t def = 0) {
   return *reinterpret_cast<uint64_t*>(T().object_unbox(box));
 }
 
-// Dictionary 枚举（PC Dictionary() 的等价物）。key 统一按 uint64（本子系统只有
-// 64 位 guid 与 32 位 config 两种键，调用方自行截断）。
+// MethodInfo* -> 函数指针（MethodInfo 首字段是 methodPointer，个别布局在 +8，用可执行段校验）。
+// 本文件所有"原始调用"都必须先经过它：class_get_method_from_name 返回的是 MethodInfo*，
+// 直接当函数指针 = 跳到堆地址（tombstone 已证：Build/DictEnum 内 blr 到匿名映射，x23==pc）。
+void* MethodCode(void* mi) {
+  if (mi == nullptr) return nullptr;
+  void* p = *reinterpret_cast<void**>(mi);
+  if (p != nullptr && kibo::api::IsExecutablePointer(p)) return p;
+  p = *reinterpret_cast<void**>(reinterpret_cast<uintptr_t>(mi) + 8);
+  if (p != nullptr && kibo::api::IsExecutablePointer(p)) return p;
+  return nullptr;
+}
+
+// Dictionary 枚举（PC world.cpp Dictionary() 的等价物）：GetEnumerator 装箱 -> gchandle 加根 ->
+// MoveNext / get_Current；get_Current 装箱 KeyValuePair 后 unbox，再原始调用 get_Key/get_Value。
+// MoveNext / get_Key / get_Value 一律"函数指针 + 真实 MethodInfo 尾参"，绝不直接调用 MethodInfo。
 class DictEnum {
  public:
   DictEnum() = default;
@@ -379,31 +473,59 @@ class DictEnum {
     if (data_ == nullptr) return false;
     handle_ = GhAlloc() != nullptr ? GhAlloc()(enumerator_, 0) : nullptr;
     enum_klass_ = ObjClass(enumerator_);
-    move_ = RawMethodByArgc(enum_klass_, "MoveNext", 0);
-    current_ = RawMethodByArgc(enum_klass_, "get_Current", 0);
-    return move_ != nullptr && current_ != nullptr;
+    move_mi_ = RawMethodByArgc(enum_klass_, "MoveNext", 0);
+    current_mi_ = RawMethodByArgc(enum_klass_, "get_Current", 0);
+    move_fn_ = MethodCode(move_mi_);
+    return move_fn_ != nullptr && current_mi_ != nullptr;
   }
   bool Next() {
-    if (move_ == nullptr || data_ == nullptr) return false;
+    if (move_fn_ == nullptr || data_ == nullptr) return false;
     if (++count_ > 4096) return false;
     bool ok = false;
     try {
-      ok = reinterpret_cast<bool (*)(void*, void*)>(move_)(data_, method_info_for(move_));
+      ok = reinterpret_cast<bool (*)(void*, void*)>(move_fn_)(data_, move_mi_);
     } catch (...) {
       return false;
     }
     if (!ok) return false;
-    pair_ = InvokeBoxed(current_, data_, nullptr);
+    pair_ = InvokeBoxed(current_mi_, data_, nullptr);
     if (pair_ == nullptr) return false;
     pair_data_ = T().object_unbox != nullptr ? T().object_unbox(pair_) : nullptr;
     if (pair_data_ == nullptr) return false;
     pair_klass_ = ObjClass(pair_);
-    if (key_ == nullptr) {
-      key_ = RawMethodByArgc(pair_klass_, "get_Key", 0);
-      value_ = RawMethodByArgc(pair_klass_, "get_Value", 0);
+    if (key_mi_ == nullptr) {
+      key_mi_ = RawMethodByArgc(pair_klass_, "get_Key", 0);
+      value_mi_ = RawMethodByArgc(pair_klass_, "get_Value", 0);
+      key_fn_ = MethodCode(key_mi_);
+      value_fn_ = MethodCode(value_mi_);
     }
-    if (key_ == nullptr || value_ == nullptr) return false;
-    return true;  // 调用方用 PairKey()/PairValue() 从 PairData() 取 key/value
+    return key_fn_ != nullptr && value_fn_ != nullptr;
+  }
+  // 键/值按整数读（int32/uint32/64 位返回值在 arm64 上 x0 已零扩展）。
+  uint64_t KeyU64() const {
+    if (key_fn_ == nullptr || pair_data_ == nullptr) return 0;
+    try {
+      return reinterpret_cast<uint64_t (*)(void*, void*)>(key_fn_)(pair_data_, key_mi_);
+    } catch (...) {
+      return 0;
+    }
+  }
+  uint64_t ValueU64() const {
+    if (value_fn_ == nullptr || pair_data_ == nullptr) return 0;
+    try {
+      return reinterpret_cast<uint64_t (*)(void*, void*)>(value_fn_)(pair_data_, value_mi_);
+    } catch (...) {
+      return 0;
+    }
+  }
+  // 引用类型的 Value（HeroData 等）。
+  void* ValuePtr() const {
+    if (value_fn_ == nullptr || pair_data_ == nullptr) return nullptr;
+    try {
+      return reinterpret_cast<void* (*)(void*, void*)>(value_fn_)(pair_data_, value_mi_);
+    } catch (...) {
+      return nullptr;
+    }
   }
   void Close() {
     if (handle_ != nullptr && GhRelease() != nullptr) GhRelease()(handle_);
@@ -412,52 +534,35 @@ class DictEnum {
     data_ = nullptr;
     pair_ = nullptr;
     pair_data_ = nullptr;
-    move_ = nullptr;
-    current_ = nullptr;
-    key_ = nullptr;
-    value_ = nullptr;
+    pair_klass_ = nullptr;
+    move_mi_ = nullptr;
+    move_fn_ = nullptr;
+    current_mi_ = nullptr;
+    key_mi_ = nullptr;
+    value_mi_ = nullptr;
+    key_fn_ = nullptr;
+    value_fn_ = nullptr;
     count_ = 0;
   }
-  void* PairData() const { return pair_data_; }
-  void* KeyMethod() const { return key_; }
-  void* ValueMethod() const { return value_; }
 
  private:
-  static void* method_info_for(void* fn) { return kibo::game::MethodInfoForPointer(fn); }
   void* dict_klass_ = nullptr;
   void* enum_klass_ = nullptr;
   void* enumerator_ = nullptr;
   void* data_ = nullptr;
   void* handle_ = nullptr;
-  void* move_ = nullptr;
-  void* current_ = nullptr;
+  void* move_mi_ = nullptr;
+  void* move_fn_ = nullptr;
+  void* current_mi_ = nullptr;
   void* pair_ = nullptr;
   void* pair_data_ = nullptr;
   void* pair_klass_ = nullptr;
-  void* key_ = nullptr;
-  void* value_ = nullptr;
+  void* key_mi_ = nullptr;
+  void* value_mi_ = nullptr;
+  void* key_fn_ = nullptr;
+  void* value_fn_ = nullptr;
   int count_ = 0;
 };
-
-// 读 KeyValuePair 的 Key/Value（原始调用，无托管分配）。
-uint64_t PairKey(void* pair_data, void* key_mi, void*  /*unused*/) {
-  if (pair_data == nullptr || key_mi == nullptr) return 0;
-  try {
-    return reinterpret_cast<uint64_t (*)(void*, void*)>(key_mi)(
-        pair_data, kibo::game::MethodInfoForPointer(key_mi));
-  } catch (...) {
-    return 0;
-  }
-}
-void* PairValue(void* pair_data, void* value_mi) {
-  if (pair_data == nullptr || value_mi == nullptr) return nullptr;
-  try {
-    return reinterpret_cast<void* (*)(void*, void*)>(value_mi)(
-        pair_data, kibo::game::MethodInfoForPointer(value_mi));
-  } catch (...) {
-    return nullptr;
-  }
-}
 
 // 读对象上的字段偏移（缓存）。
 uintptr_t FieldOffOf(void* klass, const char* name) {
@@ -605,12 +710,19 @@ bool Bind() {
   if (!missing.empty()) {
     std::lock_guard<std::mutex> lk(g_mu);
     g_bound = false;
-    LOGW("[Kibo/allhero] 绑定失败：缺失清单（一次）：%s", g_missing.c_str());
+    {
+      // 失败日志 5 秒一次，避免每次可用性刷新都刷屏
+      static uint64_t last_log = 0;
+      const uint64_t now = NowMs();
+      if (now - last_log >= 5000) {
+        last_log = now;
+        LOGW("[Kibo/allhero] 绑定失败：缺失清单：%s", g_missing.c_str());
+      }
+    }
     return false;
   }
   g_bound = true;
-  LOGI("[Kibo/allhero] 绑定成功：v.* 34 项 + 契约 %zu 条全部命中（HeroData/HeroStore/TDHero Table 已解析）；"
-       "下一步块2/3（虚拟记录+编队 hook）未移植",
+  LOGI("[Kibo/allhero] 绑定成功：v.* 34 项 + 契约 %zu 条全部命中（HeroData/HeroStore/TDHero Table 已解析）",
        sizeof(kContracts) / sizeof(kContracts[0]));
   return true;
 }
@@ -651,6 +763,7 @@ bool g_stamp_complete = false;
 bool g_extras_ok = false;
 std::uintptr_t g_off_guid = 0, g_off_config = 0, g_off_clothing = 0, g_off_soul = 0;
 std::uintptr_t g_off_stats[4] = {0, 0, 0, 0};
+std::uintptr_t g_off_borrowed[4] = {0, 0, 0, 0};
 void* g_cls_hero = nullptr;
 void* g_cls_store = nullptr;
 void* g_cls_row_table = nullptr;
@@ -662,8 +775,9 @@ bool g_reentry = false;
 
 template <class... A>
 void LogA(const char* fmt, A... args) {
-  LOGI("[Kibo/allhero] ");
-  LOGI(fmt, args...);
+  static thread_local char buf[1024];
+  std::snprintf(buf, sizeof(buf), fmt, args...);
+  LOGI("[Kibo/allhero] %s", buf);
 }
 
 void ResolveExtras() {
@@ -679,15 +793,25 @@ void ResolveExtras() {
     g_off_stats[1] = FieldOffOf(g_cls_hero, "heroRank");
     g_off_stats[2] = FieldOffOf(g_cls_hero, "heroStar");
     g_off_stats[3] = FieldOffOf(g_cls_hero, "heroGrade");
-    g_extras_ok = g_off_guid && g_off_config && g_off_stats[0] && g_off_stats[1] && g_off_stats[2] &&
-                  g_off_stats[3];
+    const char* borrowed_names[4] = {"systemSkillLevel", "attrInfoCollection",
+                                     "displayAttrInfoCollection", "attrModuleInfo"};
+    for (int i = 0; i < 4; ++i) g_off_borrowed[i] = FieldOffOf(g_cls_hero, borrowed_names[i]);
+    g_extras_ok = g_off_guid && g_off_config && g_off_clothing && g_off_soul && g_off_stats[0] &&
+                  g_off_stats[1] && g_off_stats[2] && g_off_stats[3] && g_off_borrowed[0] &&
+                  g_off_borrowed[1] && g_off_borrowed[2] && g_off_borrowed[3];
   }
   if (!g_extras_ok) {
     std::lock_guard<std::mutex> lk(g_mu);
-    if (g_error.empty()) g_error = "HeroData 字段偏移解析失败（guid/configId/lv/heroRank/heroStar/heroGrade）";
-    LOGW("[Kibo/allhero] 字段偏移缺失：guid=%d config=%d lv=%d rank=%d star=%d grade=%d",
-         (int)g_off_guid, (int)g_off_config, (int)g_off_stats[0], (int)g_off_stats[1],
-         (int)g_off_stats[2], (int)g_off_stats[3]);
+    if (g_error.empty())
+      g_error = "HeroData 字段偏移解析失败（guid/configId/clothingId/soulEssenceGuid/lv/heroRank/"
+                "heroStar/heroGrade/systemSkillLevel/attrInfoCollection/displayAttrInfoCollection/"
+                "attrModuleInfo）";
+    LOGW("[Kibo/allhero] 字段偏移缺失：guid=%d config=%d clothing=%d soul=%d lv=%d rank=%d star=%d "
+         "grade=%d borrowed=%d/%d/%d/%d",
+         (int)g_off_guid, (int)g_off_config, (int)g_off_clothing, (int)g_off_soul,
+         (int)g_off_stats[0], (int)g_off_stats[1], (int)g_off_stats[2], (int)g_off_stats[3],
+         (int)g_off_borrowed[0], (int)g_off_borrowed[1], (int)g_off_borrowed[2],
+         (int)g_off_borrowed[3]);
   }
 }
 
@@ -767,7 +891,9 @@ bool Skills(void* hero, std::uint32_t battle_id) {
     LogOnce("allhero.skills.nobattle", "[Kibo/allhero] Skills：战斗表无数据 battle=%u", battle_id);
     return false;
   }
-  // attack + 5 个技能列表：前两个是 Dictionary<id,slot>，后三个是 List<int>
+  GcRoot data_root(data);
+  // attack + 5 个技能列表：前两个是 Dictionary<slot, skillId>（Key=slot, Value=id），
+  // 后三个是 List<int>（PC world.cpp:1290-1310 的 Pairs/List 语义）。
   std::vector<std::pair<std::uint32_t, std::uint32_t>> values;
   void* attack_box = InvokeBoxed(v.attack, data, nullptr);
   const std::uint32_t attack = (std::uint32_t)BoxI32(attack_box);
@@ -777,21 +903,20 @@ bool Skills(void* hero, std::uint32_t battle_id) {
     if (list == nullptr) continue;
     if (i < 2) {
       DictEnum it;
-      if (!it.Begin(list)) continue;
+      if (!it.Begin(list)) return false;
       while (it.Next()) {
-        const std::uint64_t key = PairKey(it.PairData(), it.KeyMethod(), nullptr);
-        void* val_box = PairValue(it.PairData(), it.ValueMethod());
-        const std::uint32_t id = (std::uint32_t)key;
-        const std::uint32_t slot = (std::uint32_t)BoxI32(val_box);
+        // ★ PC：id = Value，slot = Key（旧实现写反了）。
+        const std::uint32_t id = (std::uint32_t)it.ValueU64();
+        const std::uint32_t slot = (std::uint32_t)it.KeyU64();
         if (id) values.push_back({id, slot});
       }
       it.Close();
     } else {
-      // List<int>：get_Count + get_Item(i)
       void* cnt_m = FindMethodSig(ObjClass(list), "get_Count", nullptr, 0, "System.Int32", false);
-      const int n = BoxI32(InvokeBoxed(cnt_m, list, nullptr));
       void* item_m = FindMethodSig(ObjClass(list), "get_Item", (const char*[]){"System.Int32"}, 1,
                                    "System.Int32", false);
+      if (cnt_m == nullptr || item_m == nullptr) return false;
+      const int n = BoxI32(InvokeBoxed(cnt_m, list, nullptr));
       for (int k = 0; k < n && k < 4096; ++k) {
         void* ia[1] = {&k};
         const std::uint32_t id = (std::uint32_t)BoxI32(InvokeBoxed(item_m, list, ia));
@@ -826,13 +951,23 @@ bool Skills(void* hero, std::uint32_t battle_id) {
   const std::uintptr_t off_level = FieldOffOf(info_klass, "level");
   const std::uintptr_t off_slot = FieldOffOf(info_klass, "skillSlot");
   const std::uintptr_t off_type = FieldOffOf(info_klass, "type");
+  if (off_skill_id == 0 || off_level == 0 || off_slot == 0 || off_type == 0) {
+    LogOnce("allhero.skills.off", "[Kibo/allhero] Skills：SkillInfo 字段偏移缺失 %lu/%lu/%lu/%lu",
+            (unsigned long)off_skill_id, (unsigned long)off_level, (unsigned long)off_slot,
+            (unsigned long)off_type);
+    return false;
+  }
   for (const auto& kv : values) {
     std::uint32_t id = kv.first, slot = kv.second, level = 1, zero = 0;
     void* refresh[3] = {&id, &level, skills};
     std::string err;
-    InvokeVoidOk(v.refresh_skill, nullptr, refresh, &err);
+    if (!InvokeVoidOk(v.refresh_skill, nullptr, refresh, &err)) {
+      LogOnce("allhero.skills.refresh", "[Kibo/allhero] Skills：RefreshSkill 失败：%s", err.c_str());
+      return false;
+    }
     void* info = NewOf(info_klass, "SkillInfo");
     if (info == nullptr) return false;
+    GcRoot info_root(info);
     WriteI32At(info, off_skill_id, (int32_t)id);
     WriteI32At(info, off_level, (int32_t)level);
     WriteI32At(info, off_slot, (int32_t)slot);
@@ -844,9 +979,15 @@ bool Skills(void* hero, std::uint32_t battle_id) {
 }
 bool CreateOne(std::uint64_t guid, std::uint32_t config, std::uint32_t clothing_id,
                std::uint32_t battle_id, void* template_hero, const std::uint32_t stats[4]) {
+  if (v.info == nullptr || v.attr == nullptr || v.battle_info == nullptr ||
+      v.sync_base == nullptr || v.sync_attr == nullptr || v.sync_battle == nullptr) {
+    LogOnce("allhero.create.binding", "[Kibo/allhero] CreateOne：创建所需绑定有空指针");
+    return false;
+  }
+  std::uint64_t g = guid;
   void* info = NewOf(v.info, "HeroItemInfo");
   if (info == nullptr) return false;
-  std::uint64_t g = guid;
+  GcRoot info_root(info);
   if (!PutProp(info, "guid", "System.UInt64", &g)) return false;
   const std::uint32_t vals[6] = {config, stats[0], stats[1], stats[2], stats[3], clothing_id};
   const char* names[6] = {"confId", "heroLv", "heroRank", "heroStar", "heroGrade", "heroSkin"};
@@ -866,24 +1007,41 @@ bool CreateOne(std::uint64_t guid, std::uint32_t config, std::uint32_t clothing_
   rec.obj = hero;
   rec.handle = GhAlloc() != nullptr ? GhAlloc()(hero, 0) : nullptr;
   g_created.push_back(rec);
-  // 衣装/魂/借用字段（PC 1410-1440）
+  // 衣装（PC world.cpp:1405-1412：field_set_value(clothingId)）
   if (g_off_clothing) WriteI32At(hero, g_off_clothing, (int32_t)clothing_id);
-  if (template_hero != nullptr && g_off_soul) {
-    const int32_t soul = ReadI32At(template_hero, g_off_soul);
-    if (soul && ReadI32At(hero, g_off_soul) == 0) WriteI32At(hero, g_off_soul, soul);
-  }
+  // 属性包（PC 1412-1420）
   void* attr = NewOf(v.attr, "HeroAttrInfo");
   if (attr == nullptr) return false;
+  GcRoot attr_root(attr);
   std::uint32_t zero = 0;
   if (!PutProp(attr, "heroGuid", "System.UInt64", &g)) return false;
   if (!PutProp(attr, "heroConfId", "System.UInt32", &config)) return false;
   if (!PutProp(attr, "type", "System.UInt32", &zero)) return false;
   void* aargs[1] = {attr};
   std::string err;
-  InvokeVoidOk(v.sync_attr, g_store, aargs, &err);
+  if (!InvokeVoidOk(v.sync_attr, g_store, aargs, &err)) {
+    LogOnce("allhero.create.syncattr", "[Kibo/allhero] SyncHeroAttrInfo 失败：%s", err.c_str());
+    return false;
+  }
+  // 魂（int32，PC 1422-1425）
+  if (template_hero != nullptr && g_off_soul) {
+    const int32_t soul = ReadI32At(template_hero, g_off_soul);
+    if (soul && ReadI32At(hero, g_off_soul) == 0) WriteI32At(hero, g_off_soul, soul);
+  }
+  // 借用字段（PC 1427-1432）：4 个引用字段整对象复制；缺失会让游戏之后克隆
+  // systemSkillLevel/attrInfoCollection 时解引用空/null 崩溃（PC 原注释明确警告）。
+  if (template_hero != nullptr) {
+    for (int i = 0; i < 4; ++i) {
+      if (g_off_borrowed[i] == 0) continue;
+      void* value = ReadPtrAt(template_hero, g_off_borrowed[i]);
+      if (value != nullptr)
+        *reinterpret_cast<void**>(reinterpret_cast<uintptr_t>(hero) + g_off_borrowed[i]) = value;
+    }
+  }
   if (!Skills(hero, battle_id)) return false;
   void* battle = NewOf(v.battle_info, "ObjBattleInfo");
   if (battle == nullptr) return false;
+  GcRoot battle_root(battle);
   std::uint32_t hp = 5000, sp = 100;
   if (!PutProp(battle, "uuid", "System.UInt64", &g)) return false;
   if (!PutProp(battle, "hp", "System.UInt32", &hp)) return false;
@@ -891,29 +1049,36 @@ bool CreateOne(std::uint64_t guid, std::uint32_t config, std::uint32_t clothing_
   if (!PutProp(battle, "reason", "System.UInt32", &zero)) return false;
   if (!PutProp(battle, "aliveState", "System.UInt32", &zero)) return false;
   void* bargs[1] = {battle};
-  InvokeVoidOk(v.sync_battle, g_store, bargs, &err);
+  if (!InvokeVoidOk(v.sync_battle, g_store, bargs, &err)) {
+    LogOnce("allhero.create.syncbattle", "[Kibo/allhero] SyncHeroBattleInfo 失败：%s", err.c_str());
+    return false;
+  }
   return true;
 }
 // PC 1330-1340 Restore
 bool RestoreAll(std::string* error) {
   for (auto& c : g_created) RemoveRecord(c.guid, c.config);
   FreeCreated();
-  for (auto& f : g_formations) (void)f;
   g_formations.clear();
   g_owned.clear();
   g_owned_known = false;
+  g_replacement_seed = 0;
   if (g_store_handle != nullptr && GhRelease() != nullptr) GhRelease()(g_store_handle);
   g_store_handle = nullptr;
   g_store = nullptr;
   if (g_stamp_handle != nullptr && GhRelease() != nullptr) GhRelease()(g_stamp_handle);
   g_stamp_handle = nullptr;
   g_stamp_map = nullptr;
+  g_stamp_count = 0;
+  g_stamp_version = 0;
+  for (int i = 0; i < 4; ++i) g_stamp_stats[i] = 0;
   g_stamp_complete = false;
   if (error != nullptr) error->clear();
   LogA("记录还原完成（created=0）");
   return true;
 }
-// PC 1352-1447 Build()
+
+// PC 1352-1447 Build()（逐段对照 PC world.cpp:1352-1447）
 bool Build(std::string* error) {
   std::lock_guard<std::mutex> lk(g_build_mu);
   if (!g_opt.enabled) return true;
@@ -922,12 +1087,18 @@ bool Build(std::string* error) {
     if (error != nullptr) *error = "等待玩家数据（未进入世界）";
     return false;
   }
-  g_store = ReadPtrAt(player, FieldOffOf(FindClassFull("Azur.Gameplay.PlayerModule.MyPlayerData"),
-                                        "heroData"));
-  if (g_store == nullptr) {
+  void* store = ReadPtrAt(player, FieldOffOf(FindClassFull("Azur.Gameplay.PlayerModule.MyPlayerData"),
+                                             "heroData"));
+  if (store == nullptr) {
     if (error != nullptr) *error = "等待 HeroStore 激活";
     return false;
   }
+  if (g_store != nullptr && g_store != store) {
+    // PC 1362-1364：HeroStore 换对象时先整体还原，避免旧记录/句柄残留。
+    LogA("HeroStore 变化：先还原旧记录");
+    RestoreAll(nullptr);
+  }
+  g_store = store;
   if (g_store_handle == nullptr && GhAlloc() != nullptr) g_store_handle = GhAlloc()(g_store, 0);
   void* map = HeroMap();
   if (map == nullptr) {
@@ -938,12 +1109,19 @@ bool Build(std::string* error) {
                                   unlock_heroes::MaxTuningOn() ? 6u : g_opt.rank,
                                   unlock_heroes::MaxTuningOn() ? 6u : g_opt.star,
                                   unlock_heroes::MaxTuningOn() ? 6u : g_opt.grade};
-  // BuildStamp 判脏（PC 1390-1450）：heroDic 的 _version/get_Count 变化就重建
-  void* count_m = FindMethodSig(ObjClass(map), "get_Count", nullptr, 0, "System.Int32", false);
+  // BuildStamp 判脏（PC 1385-1405）：heroDic 的 _version/get_Count 都没变才算干净。
+  void* map_klass = ObjClass(map);
+  void* count_m = FindMethodSig(map_klass, "get_Count", nullptr, 0, "System.Int32", false);
+  if (count_m == nullptr) {
+    if (error != nullptr) *error = "heroDic.get_Count 未解析";
+    LogA("阶段失败：heroDic.get_Count=null");
+    return false;
+  }
   std::uint32_t count = (std::uint32_t)BoxI32(InvokeBoxed(count_m, map, nullptr));
-  std::uintptr_t off_ver = FieldOffOf(ObjClass(map), "_version");
+  std::uintptr_t off_ver = FieldOffOf(map_klass, "_version");
   std::uint32_t version = off_ver ? (std::uint32_t)ReadI32At(map, off_ver) : 0;
-  if (g_stamp_complete && map == g_stamp_map && count == g_stamp_count && version == g_stamp_version) {
+  if (g_stamp_complete && off_ver != 0 && map == g_stamp_map && count == g_stamp_count &&
+      version == g_stamp_version) {
     bool same = true;
     for (int i = 0; i < 4; ++i) same = same && stats[i] == g_stamp_stats[i];
     if (!same) {
@@ -956,32 +1134,61 @@ bool Build(std::string* error) {
     if (error != nullptr) error->clear();
     return true;
   }
-  // 扫描已有英雄：owned 列表 + 模板（PC 1370-1390）
-  std::vector<std::uint64_t> present_guids;
+  g_stamp_complete = false;
+  // 扫描已有英雄（PC 1368-1392）：真实持有的 config/guid、模板、虚拟 GUID 种子。
+  std::vector<std::uint64_t> present_guids;  // heroDic 内全部 guid（含自己造的，用于清理）
+  std::vector<std::uint64_t> owned_guids;    // 真实持有（编队替换用）
   std::vector<std::uint32_t> present_configs;
   void* template_hero = nullptr;
   int32_t best_level = -1;
+  std::uint64_t seed = 0;
   DictEnum it;
   if (!it.Begin(map)) {
     if (error != nullptr) *error = "heroDic 枚举失败（DictEnum）";
     return false;
   }
   while (it.Next()) {
-    void* value = PairValue(it.PairData(), it.ValueMethod());
+    void* value = it.ValuePtr();
     if (value == nullptr) continue;
     const std::uint64_t guid = ReadU64At(value, g_off_guid);
+    const std::uint32_t config = (std::uint32_t)ReadI32At(value, g_off_config);
     present_guids.push_back(guid);
-    present_configs.push_back((std::uint32_t)ReadI32At(value, g_off_config));
-    const int32_t lv = ReadI32At(value, g_off_stats[0]);
-    if (template_hero == nullptr || lv > best_level) {
+    bool is_created = false;
+    for (auto& c : g_created) is_created = is_created || c.guid == guid;
+    if (is_created) continue;  // PC 1381：自己造的虚拟记录不参与 owned/模板
+    owned_guids.push_back(guid);
+    present_configs.push_back(config);
+    // PC 1384-1386：优先高位为 1 的真实 GUID 当种子（高字节决定虚拟 GUID 的高位）。
+    if (!seed || (seed >> 56) != 1) {
+      if ((guid >> 56) == 1 || !seed) seed = guid;
+    }
+    // PC 1387-1389：模板必须是属性已加载（attrInfoCollection 非空）且等级最高者。
+    const int32_t lv = (int32_t)ReadI32At(value, g_off_stats[0]);
+    if (g_off_borrowed[1] != 0 && ReadPtrAt(value, g_off_borrowed[1]) != nullptr &&
+        (template_hero == nullptr || lv > best_level)) {
       template_hero = value;
       best_level = lv;
     }
   }
   it.Close();
-  g_owned = present_guids;
+  g_owned = owned_guids;
   g_owned_known = true;
-  // 清理已消失的记录（PC 1370-1375）
+  LogA("阶段：扫描完成 owned=%zu（template=%p seed=%llx）", owned_guids.size(), template_hero,
+       (unsigned long long)seed);
+  if (!seed || template_hero == nullptr) {
+    if (error != nullptr) *error = "等待已有角色的属性数据加载（请先进角色页停留几秒）";
+    return false;
+  }
+  g_replacement_seed = seed;
+  if (v.all == nullptr || v.clothing == nullptr || v.table == nullptr || v.usable == nullptr ||
+      v.collectible == nullptr || v.info == nullptr || v.battle_id == nullptr ||
+      v.clothing_id == nullptr) {
+    LogA("阶段失败：创建所需方法有空指针 all=%p clothing=%p table=%p usable=%p collectible=%p info=%p",
+         v.all, v.clothing, v.table, v.usable, v.collectible, v.info);
+    if (error != nullptr) *error = "创建所需方法未解析";
+    return false;
+  }
+  // 清理已消失的虚拟记录（PC 1370-1375）
   for (size_t i = 0; i < g_created.size();) {
     bool present = false;
     for (auto g : present_guids) present = present || g == g_created[i].guid;
@@ -992,26 +1199,31 @@ bool Build(std::string* error) {
       ++i;
     }
   }
-  if (!g_replacement_seed) {
-    for (auto g : present_guids) {
-      if ((g >> 56) == 1) {
-        g_replacement_seed = g;
-        break;
-      }
-    }
-  }
-  // 全量配置扫描（PC 1400-1420）：TDHeroTable.GetAllHeroList -> int[]
+  // 全量配置扫描（PC 1395-1435）：TDHeroTable.GetAllHeroList -> int[]
   void* all = InvokeBoxed(v.all, nullptr, nullptr);
   if (all == nullptr) {
     if (error != nullptr) *error = "GetAllHeroList 返回空";
     return false;
   }
-  void* all_count_m = FindMethodSig(ObjClass(all), "get_Count", nullptr, 0, "System.Int32", false);
+  GcRoot all_root(all);
+  void* all_klass = ObjClass(all);
+  void* all_count_m = FindMethodSig(all_klass, "get_Count", nullptr, 0, "System.Int32", false);
+  if (all_count_m == nullptr) {
+    if (error != nullptr) *error = "全部角色表 get_Count 未解析";
+    return false;
+  }
   const int all_count = BoxI32(InvokeBoxed(all_count_m, all, nullptr));
-  void* all_item_m = FindMethodSig(ObjClass(all), "get_Item", (const char*[]){"System.Int32"}, 1,
+  if (all_count <= 0) {
+    if (error != nullptr) *error = "等待角色配置数据加载";
+    return false;
+  }
+  void* all_item_m = FindMethodSig(all_klass, "get_Item", (const char*[]){"System.Int32"}, 1,
                                    "System.Int32", false);
+  if (all_item_m == nullptr) {
+    if (error != nullptr) *error = "全部角色表 get_Item 未解析";
+    return false;
+  }
   std::uint32_t created = 0, skipped = 0, no_table = 0;
-  std::uint64_t guid_seed = g_replacement_seed != 0 ? g_replacement_seed : 0;
   for (int i = 0; i < all_count; ++i) {
     void* ia[1] = {&i};
     const std::uint32_t config = (std::uint32_t)BoxI32(InvokeBoxed(all_item_m, all, ia));
@@ -1025,43 +1237,59 @@ bool Build(std::string* error) {
       ++skipped;
       continue;
     }
-    bool flag = false;
+    // 虚拟 GUID 公式与 PC 完全一致（PC world.cpp:1393）。
+    const std::uint64_t guid = (seed & 0xff000000ffffffffULL) |
+                               (static_cast<std::uint64_t>(config & 0x00ffffffU) << 32);
+    bool found = false;
+    for (auto& c : g_created) {
+      if (c.guid != guid) continue;
+      for (int k = 0; k < 4; ++k) WriteI32At(c.obj, g_off_stats[k], (int32_t)stats[k]);
+      found = true;
+      break;
+    }
+    if (found) continue;  // PC 1396-1399：重建时已有该记录只更新数值
     std::uint32_t cfg_arg = config;
+    void* ca[1] = {&cfg_arg};
+    void* cloth_m = InvokeBoxed(v.clothing, nullptr, ca);
+    if (cloth_m == nullptr) {
+      if (error != nullptr) *error = "衣装表无数据（config=" + std::to_string(config) + "）";
+      LogA("阶段中断：GetHeroClothingData 返回空 config=%u", config);
+      return false;
+    }
+    GcRoot cloth_root(cloth_m);
+    const std::uint32_t clothing_id =
+        (std::uint32_t)BoxI32(InvokeBoxed(v.clothing_id, cloth_m, nullptr));
+    std::uint32_t battle_id = (std::uint32_t)BoxI32(InvokeBoxed(v.battle_id, cloth_m, nullptr));
+    if (clothing_id == 0) {
+      ++skipped;  // PC 1415：if(!clothing_id)return true（跳过，不拿 config 冒充）
+      continue;
+    }
+    if (battle_id == 0) battle_id = config;  // PC 1416
+    bool flag = false;
     void* ta[2] = {&cfg_arg, &flag};
     void* row = InvokeBoxed(v.table, nullptr, ta);
     if (row == nullptr) {
       ++no_table;
       continue;
     }
+    GcRoot row_root(row);
     const int32_t usable = BoxI32(InvokeBoxed(v.usable, row, nullptr));
     const int32_t collectible = BoxI32(InvokeBoxed(v.collectible, row, nullptr));
     if (!usable || !collectible) {
       ++skipped;
       continue;
     }
-    // 虚拟 guid：沿用 PC 的「高位 1」约定（种子从已有 GUID 复制高位）
-    void* cloth_m = InvokeBoxed(v.clothing, nullptr, ta);
-    std::uint32_t clothing_id = 0;
-    if (cloth_m != nullptr) {
-      clothing_id = (std::uint32_t)BoxI32(InvokeBoxed(v.clothing_id, cloth_m, nullptr));
-    }
-    if (clothing_id == 0) clothing_id = config;
-    std::uint32_t battle_id = 0;
-    if (cloth_m != nullptr) {
-      battle_id = (std::uint32_t)BoxI32(InvokeBoxed(v.battle_id, cloth_m, nullptr));
-    }
-    if (battle_id == 0) battle_id = config;
-    const std::uint64_t guid = (guid_seed & 0xFF00000000000000ULL) | (0x0100000000000000ULL) |
-                               (static_cast<std::uint64_t>(config) << 8) | 0x01ULL;
     if (!CreateOne(guid, config, clothing_id, battle_id, template_hero, stats)) {
       LogA("虚拟记录创建中断：config=%u（后续先回滚，避免半成品）", config);
-      std::string ignored;
-      RestoreAll(&ignored);
+      RestoreAll(nullptr);
       if (error != nullptr) *error = "创建虚拟 HeroData 失败（已回滚）";
       return false;
     }
     ++created;
   }
+  // 创建后重新读 count/version 作为 stamp（PC 1440-1445）
+  count = (std::uint32_t)BoxI32(InvokeBoxed(count_m, map, nullptr));
+  version = off_ver ? (std::uint32_t)ReadI32At(map, off_ver) : 0;
   g_stamp_map = map;
   if (g_stamp_handle != nullptr && GhRelease() != nullptr) GhRelease()(g_stamp_handle);
   g_stamp_handle = GhAlloc() != nullptr ? GhAlloc()(map, 0) : nullptr;
@@ -1070,7 +1298,7 @@ bool Build(std::string* error) {
   for (int i = 0; i < 4; ++i) g_stamp_stats[i] = stats[i];
   g_stamp_complete = true;
   LogA("虚拟记录：创建 %u 条（配置总数 %d，跳过 %u，无表 %u），已有英雄 %zu 个，lv=%u rank=%u star=%u grade=%u",
-       created, all_count, skipped, no_table, present_guids.size(), stats[0], stats[1], stats[2],
+       created, all_count, skipped, no_table, owned_guids.size(), stats[0], stats[1], stats[2],
        stats[3]);
   if (error != nullptr) error->clear();
   return true;
@@ -1299,19 +1527,21 @@ bool HandlePacket(void* proto, std::string* error) {
 }  // namespace
 
 bool EnsureBindings() {
-  if (!g_bound) {
-    const uint64_t now = NowMs();
-    if (now < g_next_try.exchange(now + 2000)) return false;
-  }
   if (g_bound) {
     if (!g_extras_ok && OnGameThread()) ResolveExtras();
-    return g_bound;
+    return true;
   }
+  // 不按时间节流：启动早期（业务程序集未加载）失败一次后必须能在程序集就绪后立刻重试，
+  // 否则菜单会一直显示"未接入"。
   if (!api::Ready()) return false;
   if (!OnGameThread()) return false;
   if (!Bind()) return false;
   ResolveExtras();
-  return g_bound;
+  {
+    std::lock_guard<std::mutex> lk(g_mu);
+    g_error.clear();
+  }
+  return true;
 }
 
 // PC 2515-2527 Set(unlockAllHeroes)
@@ -1345,7 +1575,14 @@ bool SetEnabled(bool on, std::string* error) {
     g_opt.enabled = true;
     std::string build_error;
     if (!Build(&build_error)) {
+      // "等待…"是数据未就绪（未进世界/角色属性未加载），PC 同样是 enabled + reason，
+      // 之后由 Tick 继续推进；保留开启状态，用户不必反复开关。
+      if (build_error.find("等待") != std::string::npos) {
+        LOGI("[Kibo/allhero] 已开启，等待数据就绪：%s", build_error.c_str());
+        return true;
+      }
       g_opt.enabled = false;
+      RestoreAll(nullptr);
       LogOnce("allhero.build.fail", "[Kibo/allhero] 开启失败：%s（已回滚）", build_error.c_str());
       if (error != nullptr) *error = build_error;
       return false;
@@ -1368,6 +1605,7 @@ bool SetEnabled(bool on, std::string* error) {
 }
 
 void Tick(uint64_t now_ms) {
+  if (g_probe_requested.exchange(false, std::memory_order_acq_rel)) LogProbe();
   if (!g_opt.enabled) return;
   static uint64_t next = 0;
   if (now_ms < next) return;
@@ -1393,8 +1631,37 @@ const char* Reason() {
     }
   }
   if (!g_bound) return "全角色解锁：绑定尚未解析（需游戏线程，失败原因见 [Kibo/allhero] 日志）";
-  return "全角色解锁：块 1（绑定+契约）已就绪，块 2/3（虚拟 HeroData 创建、SyncMyPlayerFormationData hook、RestoreFormations）未移植";
+  return "全角色解锁：已就绪（虚拟 HeroData 创建 + 编队替换）";
 }
+
+// 诊断：只打印绑定指针，不执行任何游戏调用。用于定位 Build 崩溃。
+void LogProbe() {
+  LOGI("[Kibo/allhero] probe: all=%p table=%p usable=%p collectible=%p clothing=%p clothing_id=%p",
+       v.all, v.table, v.usable, v.collectible, v.clothing, v.clothing_id);
+  LOGI("[Kibo/allhero] probe: battle_id=%p battle=%p attack=%p refresh_skill=%p sync_formation=%p sync_base=%p",
+       v.battle_id, v.battle, v.attack, v.refresh_skill, v.sync_formation_target, v.sync_base);
+  for (int i = 0; i < 5; ++i) {
+    LOGI("[Kibo/allhero] probe: skill_lists[%d]=%p", i, v.skill_lists[i]);
+  }
+  LOGI("[Kibo/allhero] probe: info=%p attr=%p battle_info=%p config_map=%p soul=%p skills=%p skill_info=%p",
+       v.info, v.attr, v.battle_info, v.config_map, v.soul, v.skills, v.skill_info);
+  LOGI("[Kibo/allhero] probe: formation_manager=%p sync_formation_any=%p get_formation=%p refresh_formation=%p dispatch=%p",
+       v.formation_manager, v.sync_formation, v.get_formation, v.refresh_formation, v.dispatch);
+  LOGI("[Kibo/allhero] probe: off guid=%lu config=%lu clothing=%lu stats=%lu/%lu/%lu/%lu positions=%lu control=%lu",
+       (unsigned long)g_off_guid, (unsigned long)g_off_config, (unsigned long)g_off_clothing,
+       (unsigned long)g_off_stats[0], (unsigned long)g_off_stats[1],
+       (unsigned long)g_off_stats[2], (unsigned long)g_off_stats[3],
+       (unsigned long)v.positions_off, (unsigned long)v.control_off);
+  LOGI("[Kibo/allhero] probe: extras_ok=%d soul=%lu clothing=%lu borrowed=%lu/%lu/%lu/%lu",
+       (int)g_extras_ok, (unsigned long)g_off_soul, (unsigned long)g_off_clothing,
+       (unsigned long)g_off_borrowed[0], (unsigned long)g_off_borrowed[1],
+       (unsigned long)g_off_borrowed[2], (unsigned long)g_off_borrowed[3]);
+  LOGI("[Kibo/allhero] probe: gdbound=%d store=%p map=%p created=%zu owned=%zu seed=%llx",
+       (int)g_bound, g_store, HeroMap(), g_created.size(), g_owned.size(),
+       (unsigned long long)g_replacement_seed);
+}
+
+void RequestProbe() { g_probe_requested.store(true, std::memory_order_release); }
 
 }  // namespace unlock_allheroes
 }  // namespace world

@@ -66,6 +66,15 @@ public final class NativeBridge {
     /** 后端数值回传：例如读取坐标后更新菜单 X/Y/Z 滑块。 */
     public static native void nativeSetNumber(String id, double value);
 
+    public static native boolean nativeSaveConfig(String path);
+    public static native boolean nativeLoadConfig(String path);
+
+    public static native String nativePollTextRequest();
+    public static native void nativeApplyText(String id, String text);
+
+    /** 后端动态下拉选项：csv = "value|label;…" */
+    public static native void nativeSetComboOptions(String id, String csv);
+
     // ------------------------------------------------------------ 宿主窗口同步
     // 悬浮窗窗口不再是 MATCH_PARENT：窗口尺寸/位置 = 当前可见内容矩形。
     // 全屏像素尺寸（打开悬浮窗/转屏时传；native 用它在屏内夹菜单位置）。

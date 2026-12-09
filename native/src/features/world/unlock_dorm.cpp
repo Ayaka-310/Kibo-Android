@@ -91,10 +91,36 @@ bool ShapeMatches(const char* actual, const char* shape) {
   if (std::strcmp(actual, shape) == 0) return true;
   return std::strncmp(actual, shape, std::strlen(shape)) == 0;
 }
-void* FindMethodSig(void* klass, const char* name, const char* const* params, int argc,
-                    const char* result, bool is_static) {
-  if (klass == nullptr || name == nullptr || T().class_get_methods == nullptr) return nullptr;
-  if (TypeName() == nullptr || MethRet() == nullptr || MethParam() == nullptr) return nullptr;
+void* ParentOf(void* klass) {
+  using ParentFn = void* (*)(void*);
+  static ParentFn fn = reinterpret_cast<ParentFn>(kibo::api::RawExport("il2cpp_class_get_parent"));
+  return fn != nullptr && klass != nullptr ? fn(klass) : nullptr;
+}
+// 最终兜底：走通用名字层 api::FindMethod（探针已证实这些方法都能按 名字+argc 解析；
+// 自定义签名匹配器对泛型/值类型名过严，之前就是卡在这一步）
+void* FindByApiFallback(void* klass, const char* name, int argc) {
+  auto& tbl = kibo::api::Get();
+  if (tbl.class_get_name == nullptr || klass == nullptr || name == nullptr) return nullptr;
+  const char* cn = tbl.class_get_name(klass);
+  if (cn == nullptr) return nullptr;
+  const char* ns = tbl.class_get_namespace != nullptr ? tbl.class_get_namespace(klass) : nullptr;
+  std::string full;
+  if (ns != nullptr && *ns != 0) { full = ns; full += '.'; }
+  full += cn;
+  full += "::";
+  full += name;
+  void* m = kibo::api::FindMethod(full.c_str(), argc);
+  if (m != nullptr) {
+    LogOnce((std::string("api.") + name).c_str(), "[Kibo/dorm] 走通用名字解析：%s(argc=%d)", full.c_str(), argc);
+  }
+  return m;
+}
+
+void* FindOnClass(void* klass, const char* name, const char* const* params, int argc,
+                  const char* result, bool is_static, bool strict) {
+  if (klass == nullptr || name == nullptr) return nullptr;
+  // 扫描表缺项时直接走通用名字层兜底（RawExport 表可能不含 class_get_methods）
+  if (T().class_get_methods == nullptr) return FindByApiFallback(klass, name, argc);
   void* iter = nullptr;
   while (void* m = T().class_get_methods(klass, &iter)) {
     const char* nm = T().method_get_name != nullptr ? T().method_get_name(m) : nullptr;
@@ -105,7 +131,8 @@ void* FindMethodSig(void* klass, const char* name, const char* const* params, in
       MethFlags()(m, &flags);
       if (((flags & kStatic) != 0) != is_static) continue;
     }
-    bool ok = true;
+    if (!strict) return m;
+    bool ok = TypeName() != nullptr && MethRet() != nullptr && MethParam() != nullptr;
     for (int i = 0; i < argc && ok; ++i) {
       void* pt = MethParam()(m, i);
       ok = ShapeMatches(pt != nullptr ? TypeName()(pt) : nullptr, params != nullptr ? params[i] : nullptr);
@@ -114,6 +141,34 @@ void* FindMethodSig(void* klass, const char* name, const char* const* params, in
     void* rt = MethRet()(m);
     if (ShapeMatches(rt != nullptr ? TypeName()(rt) : nullptr, result)) return m;
   }
+  return nullptr;
+}
+// 本类严格 → 基类严格（TDHomeDormSceneTable 的方法在泛型基类）→ 本类/基类宽松。
+
+void* FindMethodSig(void* klass, const char* name, const char* const* params, int argc,
+                    const char* result, bool is_static) {
+  if (klass == nullptr || name == nullptr) return nullptr;
+  // 扫描表缺项时直接走通用名字层兜底（RawExport 表可能不含 class_get_methods）
+  if (T().class_get_methods == nullptr) return FindByApiFallback(klass, name, argc);
+  if (void* m = FindOnClass(klass, name, params, argc, result, is_static, true)) return m;
+  for (void* k = ParentOf(klass); k != nullptr; k = ParentOf(k)) {
+    if (void* m = FindOnClass(k, name, params, argc, result, is_static, true)) {
+      LogOnce((std::string("dorm.deep.") + name).c_str(),
+              "[Kibo/dorm] 绑定走基类：%s argc=%d", name, argc);
+      return m;
+    }
+  }
+  if (void* m = FindOnClass(klass, name, params, argc, result, is_static, false)) {
+    LOGW("[Kibo/dorm] 绑定走宽松匹配：%s argc=%d static=%d（形状未校验）", name, argc, (int)is_static);
+    return m;
+  }
+  for (void* k = ParentOf(klass); k != nullptr; k = ParentOf(k)) {
+    if (void* m = FindOnClass(k, name, params, argc, result, is_static, false)) {
+      LOGW("[Kibo/dorm] 绑定走基类宽松匹配：%s argc=%d", name, argc);
+      return m;
+    }
+  }
+  if (void* m = FindByApiFallback(klass, name, argc)) return m;
   return nullptr;
 }
 void* FindClassFull(const char* full) { return api::FindClass(full); }
@@ -184,6 +239,8 @@ struct Bindings {
   void* m_store_get = nullptr;      // HomeDormStore::get_homeDormHeroBackGroundData
   void* m_table_instance = nullptr; // TDHomeDormSceneTable::GetInstance(bool) 静态
   void* m_table_data = nullptr;     // TDHomeDormSceneTable::GetData(int,bool) 静态
+  void* m_table_count = nullptr;    // TDHomeDormSceneTable::get_count()
+  void* m_table_keys = nullptr;     // TDHomeDormSceneTable::GetKeysEnumerator() @value
   void* m_config_hero = nullptr;    // TDHomeDormScene::get_heroId
   void* m_config_scene = nullptr;   // TDHomeDormScene::get_sceneId
   void* m_config_scene_night = nullptr;
@@ -418,6 +475,10 @@ bool Bind() {
     b.m_table_data = FindMethodSig(b.cls_table, "GetData",
                                    (const char*[]){"System.Int32", "System.Boolean"}, 2,
                                    "Azur.Gameplay.Table.TDHomeDormScene", true);
+    b.m_table_count = FindMethodSig(b.cls_table, "get_count", nullptr, 0, "System.Int32", false);
+    b.m_table_keys = FindMethodSig(b.cls_table, "GetKeysEnumerator", nullptr, 0, "@value", false);
+    if (b.m_table_keys == nullptr)
+      b.m_table_keys = FindMethodSig(b.cls_table, "GetKeysEnumerator", nullptr, 0, "@ref", false);
   }
   if (b.cls_config) {
     b.m_config_hero = FindMethodSig(b.cls_config, "get_heroId", nullptr, 0, "System.Int32", false);
@@ -589,13 +650,170 @@ void DisableHooks() {
   }
 }
 
+
+// ================================================================ 真下拉（IPC）
+// 枚举来源（PC world_dorm.cpp）：
+//   TDHomeDormSceneTable.GetInstance(false) -> get_count()/GetKeysEnumerator()
+//   -> 每个 key 调 GetData(key,true) -> TDHomeDormScene: get_heroId()/get_unlockItem()
+//   -> 每英雄的 item 列表；当前选择用 HomeDormHeroBackGroundData.GetHeroDormSceneItemId(heroGuid)
+struct HeroOptions {
+  int hero = 0;
+  std::vector<std::uint32_t> items;
+  std::uint32_t current = 0;
+};
+std::vector<HeroOptions> g_hero_options;
+int g_selected_hero = 0;
+
+// GetKeysEnumerator 返回的是自定义枚举器（@value 结构体）：装箱 -> unbox -> MoveNext/get_Current。
+struct KeysEnum {
+  void* box = nullptr;
+  void* data = nullptr;
+  void* handle = nullptr;
+  void* move = nullptr;
+  void* current = nullptr;
+  void* klass = nullptr;
+  int guard = 0;
+  bool Begin(void* table) {
+    Close();
+    if (table == nullptr || b.m_table_keys == nullptr) return false;
+    box = InvokeBoxed(b.m_table_keys, table, nullptr);
+    if (box == nullptr || T().object_unbox == nullptr) return false;
+    data = T().object_unbox(box);
+    if (data == nullptr) return false;
+    handle = GhAlloc() != nullptr ? GhAlloc()(box, 0) : nullptr;
+    klass = ObjClass(box);
+    move = FindMethodSig(klass, "MoveNext", nullptr, 0, "System.Boolean", false);
+    current = FindMethodSig(klass, "get_Current", nullptr, 0, "System.Int32", false);
+    if (current == nullptr) current = FindMethodSig(klass, "get_Current", nullptr, 0, "@value", false);
+    return move != nullptr && current != nullptr;
+  }
+  // 返回 -1 表示结束
+  int Next() {
+    if (move == nullptr || data == nullptr) return -1;
+    if (++guard > 4096) return -1;
+    bool ok = false;
+    try {
+      ok = reinterpret_cast<bool (*)(void*, void*)>(move)(data, kibo::game::MethodInfoForPointer(move));
+    } catch (...) {
+      return -1;
+    }
+    if (!ok) return -1;
+    void* element = InvokeBoxed(current, data, nullptr);
+    if (element == nullptr || T().object_unbox == nullptr) return -1;
+    return *reinterpret_cast<int32_t*>(T().object_unbox(element));
+  }
+  void Close() {
+    if (handle != nullptr && GhRelease() != nullptr) GhRelease()(handle);
+    handle = nullptr;
+    box = nullptr;
+    data = nullptr;
+    move = nullptr;
+    current = nullptr;
+    klass = nullptr;
+    guard = 0;
+  }
+  ~KeysEnum() { Close(); }
+};
+
+// 读 List<uint> / @ref 类型的 item 集合（get_Count + get_Item）
+bool ReadItemList(void* list, std::vector<std::uint32_t>* out) {
+  out->clear();
+  if (list == nullptr) return true;
+  void* cnt = FindMethodSig(ObjClass(list), "get_Count", nullptr, 0, "System.Int32", false);
+  const int n = BoxI32(InvokeBoxed(cnt, list, nullptr));
+  if (n < 0 || n > 4096) return false;
+  void* item_m = FindMethodSig(ObjClass(list), "get_Item", (const char*[]){"System.Int32"}, 1, "@ref", false);
+  if (item_m == nullptr) {
+    item_m = FindMethodSig(ObjClass(list), "get_Item", (const char*[]){"System.Int32"}, 1, "System.Int32", false);
+  }
+  for (int i = 0; i < n; ++i) {
+    void* ia[1] = {&i};
+    void* box = InvokeBoxed(item_m, list, ia);
+    if (box == nullptr) continue;
+    const uint32_t v = BoxU32(box);
+    if (v != 0) out->push_back(v);
+  }
+  return true;
+}
+
+// 枚举全部可选宿舍换装项（缓存到 g_hero_options）。返回英雄数，失败 -1。
+int EnumerateOptions(std::string* error) {
+  g_hero_options.clear();
+  if (!Ready()) {
+    if (error != nullptr) *error = Reason();
+    return -1;
+  }
+  bool flag = false;
+  void* args[1] = {&flag};
+  void* table = InvokeBoxed(b.m_table_instance, nullptr, args);
+  if (table == nullptr) {
+    if (error != nullptr) *error = "TDHomeDormSceneTable 未就绪（未进游戏/表未加载）";
+    return -1;
+  }
+  KeysEnum keys;
+  if (!keys.Begin(table)) {
+    if (error != nullptr) *error = "GetKeysEnumerator 不可用（签名/枚举器变化）";
+    return -1;
+  }
+  int hero_count = 0;
+  size_t item_total = 0;
+  for (;;) {
+    int key = keys.Next();
+    if (key < 0) break;
+    bool clone = true;
+    void* da[2] = {&key, &clone};
+    void* row = InvokeBoxed(b.m_table_data, nullptr, da);
+    if (row == nullptr) continue;
+    void* hero_box = InvokeBoxed(b.m_config_hero, row, nullptr);
+    const int hero = BoxI32(hero_box);
+    if (hero <= 0) continue;
+    HeroOptions opt;
+    opt.hero = hero;
+    void* unlock = InvokeBoxed(b.m_config_unlock, row, nullptr);
+    ReadItemList(unlock, &opt.items);
+    // 当前选择（背景数据未就绪时记 0）
+    void* bg = Background();
+    if (bg != nullptr && b.m_hero_item != nullptr) {
+      std::uint64_t guid = static_cast<std::uint64_t>(hero);
+      void* ha[1] = {&guid};
+      opt.current = BoxU32(InvokeBoxed(b.m_hero_item, bg, ha));
+    }
+    if (opt.items.empty()) {
+      // 没有 unlockItem 时退化为默认场景 id（PC: get_sceneId/get_sceneIdNight）
+      void* scene = InvokeBoxed(b.m_config_scene, row, nullptr);
+      const uint32_t sid = BoxU32(scene);
+      if (sid != 0) opt.items.push_back(sid);
+    }
+    item_total += opt.items.size();
+    g_hero_options.push_back(opt);
+    ++hero_count;
+    if (hero_count >= 50) break;  // 前 50 英雄，防过长
+  }
+  keys.Close();
+  if (g_hero_options.empty()) {
+    if (error != nullptr) *error = "没有可用宿舍场景行（表为空或未解锁）";
+    return -1;
+  }
+  std::string first_items;
+  for (size_t i = 0; i < g_hero_options[0].items.size() && i < 5; ++i)
+    first_items += (i ? "," : "") + std::to_string(g_hero_options[0].items[i]);
+  LOGI("[Kibo/dorm] 可选宿舍换装：英雄 %d 个，项共 %zu 个（首英雄 hero=%d → %zu 项 [%s]，当前=%u）",
+       hero_count, item_total, g_hero_options[0].hero, g_hero_options[0].items.size(),
+       first_items.c_str(), g_hero_options[0].current);
+  if (error != nullptr) error->clear();
+  return hero_count;
+}
+
+const HeroOptions* FindHeroOptions(int hero) {
+  for (const auto& o : g_hero_options) {
+    if (o.hero == hero) return &o;
+  }
+  return nullptr;
+}
+
 }  // namespace
 
 bool EnsureBindings() {
-  if (!g_bound) {
-    const uint64_t now = NowMs();
-    if (now < g_next_try.exchange(now + 2000)) return false;
-  }
   if (g_bound) return true;
   if (!api::Ready()) return false;
   if (!OnGameThread()) return false;
@@ -713,6 +931,102 @@ bool HandlePacket(void* proto) {
             (unsigned long long)hero, item);
   std::string err;
   ApplyDorm(&err);
+  return true;
+}
+
+
+bool BuildOptions(std::string* out, std::string* error) {
+  if (out != nullptr) out->clear();
+  if (error != nullptr) error->clear();
+  if (!EnsureBindings()) {
+    if (error != nullptr) *error = Reason();
+    return false;
+  }
+  if (!OnGameThread()) {
+    if (error != nullptr) *error = "下拉枚举必须在游戏线程执行（等下一次游戏帧）";
+    return false;
+  }
+  if (EnumerateOptions(error) < 0) return false;
+  std::string s;
+  size_t heroes = 0, items = 0;
+  for (const auto& o : g_hero_options) {
+    if (heroes >= 50) break;
+    s += std::to_string(o.hero);
+    s += ':';
+    const size_t limit = o.items.size() < 20 ? o.items.size() : 20;
+    for (size_t i = 0; i < limit; ++i) {
+      if (i) s += '|';
+      s += std::to_string(o.items[i]);
+      ++items;
+    }
+    s += ';';
+    ++heroes;
+  }
+  if (out != nullptr) *out = s;
+  LogOnce("dorm.options.built", "[Kibo/dorm] 下拉串已生成：%zu 英雄 / %zu 项（上限 50×20）", heroes, items);
+  return true;
+}
+
+bool SelectHero(uint32_t heroId) {
+  const int hero = static_cast<int>(heroId);
+  if (FindHeroOptions(hero) == nullptr) {
+    if (g_hero_options.empty()) {
+      std::string err;
+      EnumerateOptions(&err);
+    }
+    if (FindHeroOptions(hero) == nullptr) {
+      LOGW("[Kibo/dorm] SelectHero(%u) 失败：不在可选英雄列表里", heroId);
+      return false;
+    }
+  }
+  g_selected_hero = hero;
+  LOGI("[Kibo/dorm] 选定英雄：hero=%d（%zu 项可选）", hero, FindHeroOptions(hero)->items.size());
+  return true;
+}
+
+uint32_t SelectedHero() { return static_cast<uint32_t>(g_selected_hero); }
+
+bool ApplySelectionById(uint32_t itemId, std::string* error) {
+  if (error != nullptr) error->clear();
+  if (!EnsureBindings()) {
+    if (error != nullptr) *error = Reason();
+    return false;
+  }
+  if (!OnGameThread()) {
+    if (error != nullptr) *error = "应用宿舍皮肤必须在游戏线程执行";
+    return false;
+  }
+  if (g_hero_options.empty()) {
+    std::string enum_error;
+    if (EnumerateOptions(&enum_error) < 0) {
+      if (error != nullptr) *error = enum_error;
+      return false;
+    }
+  }
+  int hero = g_selected_hero;
+  if (hero <= 0) hero = g_hero_options.front().hero;
+  const HeroOptions* opt = FindHeroOptions(hero);
+  if (opt == nullptr) {
+    if (error != nullptr) *error = "目标英雄不在可选列表";
+    return false;
+  }
+  bool allowed = false;
+  for (auto id : opt->items) allowed = allowed || id == itemId;
+  if (!allowed) {
+    if (error != nullptr) {
+      *error = "item " + std::to_string(itemId) + " 不属于 hero " + std::to_string(hero) +
+               " 的可选项（先 BuildOptions 再按串里的 item 传）";
+    }
+    return false;
+  }
+  g_selections[hero] = itemId;
+  g_enabled = true;  // 单项应用也视为启用本地选择（与 SetEnabled 的写路径一致）
+  std::string apply_error;
+  if (!ApplyDorm(&apply_error)) {
+    if (error != nullptr) *error = apply_error;
+    return false;
+  }
+  LOGI("[Kibo/dorm] 应用选择：hero=%d item=%u（当前项数=%zu）", hero, itemId, opt->items.size());
   return true;
 }
 

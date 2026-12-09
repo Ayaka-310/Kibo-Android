@@ -22,6 +22,11 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.Gravity;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -117,6 +122,18 @@ public class OverlayService extends Service {
                     } catch (Throwable bad) {
                         continue;
                     }
+                    if ("ui.config.save".equals(id) || "ui.config.load".equals(id)) {
+                        // 配置在悬浮窗进程本地读写，不下发游戏
+                        final String path = configPath();
+                        if ("ui.config.save".equals(id)) {
+                            NativeBridge.nativeSaveConfig(path);
+                            toast("配置已保存");
+                        } else {
+                            NativeBridge.nativeLoadConfig(path);
+                            toast("配置已读取");
+                        }
+                        continue;
+                    }
                     if (type == 3) {
                         ipcClient.sendCommand("{\"cmd\":\"action\",\"id\":\"" + id + "\"}");
                     } else if (type == 2 && parts.length >= 4) {
@@ -127,6 +144,18 @@ public class OverlayService extends Service {
                 }
             } catch (Throwable t) {
                 Log.w(TAG, "[overlay] poll menu change: " + t);
+            }
+            // 文本输入请求：菜单点中文本框 → 弹一个可输入的悬浮窗（系统输入法可用）
+            try {
+                final String req = NativeBridge.nativePollTextRequest();
+                if (req != null) {
+                    final int nl = req.indexOf('\n');
+                    final String id = nl >= 0 ? req.substring(0, nl) : req;
+                    final String cur = nl >= 0 ? req.substring(nl + 1) : "";
+                    if (!id.isEmpty()) showTextInputWindow(id, cur);
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "[overlay] poll text request: " + t);
             }
             main.postDelayed(this, 200);
         }
@@ -714,6 +743,46 @@ public class OverlayService extends Service {
             }
 
             @Override
+            public void onComboOptions(final String id, final int hero, final String raw) {
+                // raw = "heroId:item|item;heroId2:item|…;"，取当前英雄那一段，转成 "item|item;…"
+                String items = null;
+                for (String seg : raw.split(";")) {
+                    if (seg.length() == 0) continue;
+                    final int colon = seg.indexOf(':');
+                    if (colon <= 0) continue;
+                    final int h;
+                    try {
+                        h = Integer.parseInt(seg.substring(0, colon));
+                    } catch (Throwable t) {
+                        continue;
+                    }
+                    if (h == hero || items == null) {
+                        items = seg.substring(colon + 1);
+                        if (h == hero) break;
+                    }
+                }
+                if (items == null || items.length() == 0) return;
+                final StringBuilder csv = new StringBuilder();
+                for (String it : items.split("\\|")) {
+                    if (it.length() == 0) continue;
+                    if (csv.length() > 0) csv.append(';');
+                    csv.append(it).append('|').append(it);
+                }
+                if (csv.length() == 0) return;
+                final String out = csv.toString();
+                final Handler h2 = main;
+                h2.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            NativeBridge.nativeSetComboOptions(id, out);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+            }
+
+            @Override
             public void onPosition(final double x, final double y, final double z) {
                 // 回传到悬浮窗菜单（native 侧在 UI 线程改 ImGui 状态）
                 final Handler h = main;
@@ -945,4 +1014,92 @@ public class OverlayService extends Service {
             return null;
         }
     }
+
+    private String configPath() {
+        return new java.io.File(getFilesDir(), "kibo_config.json").getAbsolutePath();
+    }
+
+    // ---------------------------------------------------------------- 文本输入悬浮窗
+    // ImGui 菜单里的输入框唤不起系统输入法：点中文本控件时由宿主弹这个窗口。
+    private View textInputView;
+
+    private void showTextInputWindow(final String id, String current) {
+        if (windowManager == null) return;
+        hideTextInputWindow();
+        final LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(28, 24, 28, 24);
+        panel.setBackgroundColor(0xF214161B);
+        final EditText edit = new EditText(this);
+        edit.setText(current);
+        edit.setSingleLine(true);
+        edit.setTextColor(0xFFE6EBF5);
+        edit.setHintTextColor(0xFF7A8290);
+        edit.setHint("输入内容");
+        edit.setTextSize(16);
+        panel.addView(edit, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        final LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        final Button ok = new Button(this);
+        ok.setText("确定");
+        ok.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final String text = edit.getText() == null ? "" : edit.getText().toString().trim();
+                try {
+                    NativeBridge.nativeApplyText(id, text);
+                } catch (Throwable ignored) {
+                }
+                hideTextInputWindow();
+            }
+        });
+        final Button cancel = new Button(this);
+        cancel.setText("取消");
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hideTextInputWindow();
+            }
+        });
+        row.addView(ok, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(cancel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        panel.addView(row);
+        final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                2038,  /* TYPE_APPLICATION_OVERLAY */
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.CENTER;
+        lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
+        try {
+            windowManager.addView(panel, lp);
+            textInputView = panel;
+            edit.requestFocus();
+            final InputMethodManager imm =
+                    (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                edit.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        imm.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT);
+                    }
+                }, 150);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "[overlay] text input window failed: " + t);
+        }
+    }
+
+    private void hideTextInputWindow() {
+        if (textInputView == null || windowManager == null) return;
+        try {
+            windowManager.removeView(textInputView);
+        } catch (Throwable ignored) {
+        }
+        textInputView = null;
+    }
+
 }

@@ -50,6 +50,9 @@ const char* LastMessage();
 bool LastPosition(double* x, double* y, double* z);
 // 只在"读取坐标/传送"后返回 true 一次（供 status 一次性回传，避免覆盖手输数值）。
 bool ConsumeLastPosition(double* x, double* y, double* z);
+// 宿舍换装下拉数据：hero:item|item;…（供 status 回传给悬浮窗）
+bool DormSelectionsCsv(std::string* out, std::string* error);
+uint32_t DormSelectedHero();
 
 // 取消待结算状态并清空命令队列（不还原任何游戏状态）。
 void Shutdown();

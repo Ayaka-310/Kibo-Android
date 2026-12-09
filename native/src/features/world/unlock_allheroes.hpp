@@ -20,7 +20,11 @@ namespace world {
 namespace unlock_allheroes {
 
 bool EnsureBindings();  // 游戏线程解析（2s 退避重试）
-bool Ready();           // 绑定 + HeroData 字段偏移就绪
+bool Ready();
+// 只打印绑定指针（不执行游戏调用），用于诊断 Build 崩溃
+void LogProbe();
+// 请求在下一次游戏线程 Tick 里执行 LogProbe（IPC 线程不能碰游戏对象）
+void RequestProbe();           // 绑定 + HeroData 字段偏移就绪
 const char* Reason();   // 缺哪些绑定/字段
 bool SetEnabled(bool on, std::string* error);  // world.unlockAllHeroes（PC 2515-2527）
 void Tick(uint64_t now_ms);                    // 开启后每 2s 重建一次（BuildStamp 判脏）

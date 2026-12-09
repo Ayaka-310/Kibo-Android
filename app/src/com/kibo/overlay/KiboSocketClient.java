@@ -38,6 +38,9 @@ final class KiboSocketClient {
 
         /** 游戏侧回传的坐标（读取坐标/传送后），供菜单更新 X/Y/Z 滑块。 */
         void onPosition(double x, double y, double z);
+
+        /** 动态下拉选项（宿舍换装）：raw = "hero:item|item;…" */
+        void onComboOptions(String id, int hero, String raw);
     }
 
     private static final String TAG = "Kibo";
@@ -301,6 +304,20 @@ final class KiboSocketClient {
         final int hooks = o.optInt("hooks", -1);
         final boolean names = o.optBoolean("names", false);
         final boolean tickOnBg = o.optBoolean("tickOnBg", false);
+
+        // 宿舍换装下拉：游戏侧给出 hero:item|item;…，这里转成悬浮窗菜单用的 "itemId|标签;…"
+        if (o.has("selOpts")) {
+            final String opts = o.optString("selOpts", "");
+            final int hero = o.optInt("selHero", 0);
+            Listener l = listener;
+            if (l != null && opts.length() > 0) {
+                try {
+                    l.onComboOptions("world.selections", hero, opts);
+                } catch (Throwable t) {
+                    Log.w(TAG, "[ipc] combo listener error: " + t);
+                }
+            }
+        }
 
         // 坐标回传：菜单 X/Y/Z 滑块在悬浮窗进程，游戏侧读到的坐标通过 status 带过来
         if (o.has("posX") && o.has("posY") && o.has("posZ")) {

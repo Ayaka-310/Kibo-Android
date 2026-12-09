@@ -25,7 +25,9 @@
 //       world_dorm.cpp 场景 hook（详见 docs/remaining-hooks.md）
 //
 // 未移植的控件一律注册为"不可用"并在 Reason() 里写清缺什么，不做假可用。
+#include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <string>
 
 #include "features/world/common.hpp"
@@ -53,6 +55,7 @@ const char* const kAllHeroesId = "world.unlockAllHeroes";
 const char* const kHeroSkinsId = "world.unlockHeroSkins";
 const char* const kDormSkinsId = "world.unlockDormSkins";
 const char* const kPetSkinsId = "world.unlockPetSkins";
+const char* const kSelectionsId = "world.selections";
 
 struct Control {
   const char* id;
@@ -216,11 +219,11 @@ bool SetValue(const char* id, double value, std::string* error) {
     return unlock_skin::SetEnabled(value != 0.0, error);
   }
   if (IsAllHeroes(id)) {
-    // 块 2/3（虚拟 HeroData 创建 + SyncMyPlayerFormationData hook + RestoreFormations）未移植：
-    // 一律返回具体原因，绝不假装成功（可用性同样为 false）。
-    unlock_allheroes::EnsureBindings();
-    if (error != nullptr) *error = unlock_allheroes::Reason();
-    return false;
+    if (!unlock_allheroes::EnsureBindings()) {
+      if (error != nullptr) *error = unlock_allheroes::Reason();
+      return false;
+    }
+    return unlock_allheroes::SetEnabled(value != 0.0, error);
   }
   {
     const int stat = HeroStatIndex(id);
@@ -241,8 +244,18 @@ bool SetValue(const char* id, double value, std::string* error) {
 }
 
 bool SetText(const char* id, const char* text, std::string* error) {
+  if (id != nullptr && std::strcmp(id, kSelectionsId) == 0) {
+    // 菜单下拉选中的 itemId（文本）→ 应用到当前英雄
+    if (text == nullptr || *text == 0) {
+      if (error != nullptr) *error = "未选择宿舍换装项";
+      return false;
+    }
+    const uint32_t item = static_cast<uint32_t>(std::strtoul(text, nullptr, 10));
+    return unlock_dorm::ApplySelectionById(item, error);
+  }
   (void)text;
   if (IsWardrobe(id) || IsRestore(id) || IsClearSkins(id) || IsHeroSkins(id) || IsDormSkins(id) || IsPetSkins(id) ||
+      (id != nullptr && std::strcmp(id, kSelectionsId) == 0) ||
       IsMaxLevel(id) || IsMaxTuning(id) || IsRefresh(id) || IsAllHeroes(id) ||
       HeroStatIndex(id) >= 0) {
     if (error != nullptr) *error = "该控件不接受文本";
@@ -257,6 +270,11 @@ bool SetText(const char* id, const char* text, std::string* error) {
 }
 
 bool Action(const char* id, std::string* error) {
+  if (id != nullptr && std::strcmp(id, "world.allheroProbe") == 0) {
+    unlock_allheroes::EnsureBindings();
+    unlock_allheroes::LogProbe();
+    return true;
+  }
   if (IsRestore(id)) {
     if (!unlock_wardrobe::EnsureBindings()) {
       if (error != nullptr) *error = unlock_wardrobe::Reason();
@@ -388,8 +406,9 @@ void Tick(uint64_t now_ms) {
   // P4：游戏线程上惰性解析一次绑定，菜单"已接入"不必等用户先点一次。
   unlock_hero_stats::EnsureBindings();
   unlock_hero_stats::EnsureRefreshBindings();
-  // P5.3：全角色解锁绑定体检（失败每 2s 重试；成功只打一行汇总）。
+  // P5.3：全角色解锁绑定体检（失败每 2s 重试；成功只打一行汇总）+ 虚拟记录每 2s 判脏重建。
   unlock_allheroes::EnsureBindings();
+  unlock_allheroes::Tick(now_ms);
 }
 
 const Module kModule{Register, Init, Tick, Owns, SetValue, SetText, Action, Reason};
@@ -397,6 +416,41 @@ const Module kModule{Register, Init, Tick, Owns, SetValue, SetText, Action, Reas
 }  // namespace
 
 const Module& UnlockModule() { return kModule; }
+
+bool DormSelectionsCsv(std::string* out, std::string* error) {
+  // 宿舍下拉选项要遍历表（每英雄一次 GetData），不能每 2 秒 status 轮询都重算，
+  // 否则会明显卡顿。这里缓存 30 秒。
+  static std::mutex mu;
+  static std::string cache;
+  static uint64_t cache_ms = 0;
+  {
+    std::lock_guard<std::mutex> lk(mu);
+    const uint64_t now = kibo::world::NowMs();
+    if (!cache.empty() && now - cache_ms < 30000) {
+      if (out != nullptr) *out = cache;
+      return true;
+    }
+  }
+  if (!unlock_dorm::EnsureBindings()) {
+    if (error != nullptr) *error = unlock_dorm::Reason();
+    return false;
+  }
+  std::string built;
+  std::string err;
+  if (!unlock_dorm::BuildOptions(&built, &err)) {
+    if (error != nullptr) *error = err;
+    return false;
+  }
+  {
+    std::lock_guard<std::mutex> lk(mu);
+    cache = built;
+    cache_ms = kibo::world::NowMs();
+  }
+  if (out != nullptr) *out = built;
+  return true;
+}
+
+uint32_t DormSelectedHero() { return unlock_dorm::SelectedHero(); }
 
 }  // namespace world
 }  // namespace kibo

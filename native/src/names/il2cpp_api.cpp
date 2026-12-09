@@ -1374,6 +1374,17 @@ void* FindMethod(const char* full_name, int argc) {
   if (sep == nullptr || sep == full_name || sep[2] == 0) return nullptr;
   std::string cls(full_name, static_cast<size_t>(sep - full_name));
   const char* method = sep + 2;
+  std::string ns_part;
+  std::string name_part;
+  {
+    const size_t dot = cls.rfind('.');
+    if (dot != std::string::npos) {
+      ns_part = cls.substr(0, dot);
+      name_part = cls.substr(dot + 1);
+    } else {
+      name_part = cls;
+    }
+  }
   if (!EnsureThreadAttached()) return nullptr;
   void* klass = FindClass(cls.c_str());
   if (klass == nullptr) return nullptr;
@@ -1384,6 +1395,43 @@ void* FindMethod(const char* full_name, int argc) {
       // argc 可能是默认参数/可变参数导致不匹配：退化为同名扫描
       m = g_api.class_get_method_from_name(klass, method, -1);
       if (m != nullptr) return m;
+    }
+  }
+  // 同名类可能存在于多个程序集（AOT 引用类型 / 业务程序集真实类型），
+  // FindClass 拿到的是第一个命中，可能没有任何方法。这里对每个 image 的同名类再查一遍。
+  if (g_api.class_from_name != nullptr) {
+    const std::vector<void*> imgs = SnapshotImages();
+    for (void* img : imgs) {
+      void* k2 = g_api.class_from_name(img, ns_part.c_str(), name_part.c_str());
+      if (k2 == nullptr || k2 == klass) continue;
+      if (g_api.class_get_method_from_name != nullptr) {
+        void* m2 = g_api.class_get_method_from_name(k2, method, argc);
+        if (m2 != nullptr) return m2;
+      }
+      if (g_api.class_get_methods != nullptr && g_api.method_get_name != nullptr) {
+        void* iter2 = nullptr;
+        while (void* m2 = g_api.class_get_methods(k2, &iter2)) {
+          const char* nm2 = g_api.method_get_name(m2);
+          if (nm2 == nullptr || std::strcmp(nm2, method) != 0) continue;
+          const int pc2 = g_api.method_get_param_count != nullptr
+                              ? g_api.method_get_param_count(m2)
+                              : -1;
+          if (argc < 0 || pc2 == argc) return m2;
+        }
+      }
+    }
+  }
+
+  // 兜底：遍历类方法，按名字 + 参数个数匹配。
+  // il2cpp_class_get_method_from_name 对部分类/重载会返回 null（实例方法、泛型、重载歧义），
+  // 原始实现就是靠这一步命中的；重写时漏掉它导致 InputManager 全部方法解析失败。
+  if (g_api.class_get_methods != nullptr && g_api.method_get_name != nullptr) {
+    void* iter = nullptr;
+    while (void* m = g_api.class_get_methods(klass, &iter)) {
+      const char* nm = g_api.method_get_name(m);
+      if (nm == nullptr || std::strcmp(nm, method) != 0) continue;
+      const int pc = g_api.method_get_param_count != nullptr ? g_api.method_get_param_count(m) : -1;
+      if (argc < 0 || pc == argc) return m;
     }
   }
   static std::atomic<int> s_logged{0};

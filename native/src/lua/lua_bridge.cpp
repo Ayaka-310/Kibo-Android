@@ -13,6 +13,12 @@
 //   4) detour 最后调用原 lua_pcallk，游戏自己的调用不受影响。
 #include "kibo/lua.hpp"
 
+#include "features/driver_present.hpp"
+
+#include "kibo/api.hpp"
+#include "kibo/minhook.hpp"
+#include "kibo/game_api.hpp"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -89,6 +95,14 @@ bool g_injecting = false;
 bool g_hook_installed = false;
 bool g_use_pcallk = true;
 bool g_logged_arm = false;
+
+// 直接通道：游戏内部调 Lua 不走导出符号（-Bsymbolic 直接绑定），hook pcall/pcallk 收不到命中。
+// 改用游戏自己的托管 API：Lens.Framework.Managers.LuaManager::DoString(string)（静态，argc=1）。
+// flags=1 表示静态方法（rvadb 核对）。
+std::atomic<bool> g_direct{false};
+std::atomic<void*> g_tick_orig{nullptr};
+std::atomic<bool> g_tick_installed{false};
+std::atomic<void*> g_dostring{nullptr};
 
 std::atomic<PcallkFn> g_pcallk_orig{nullptr};
 std::atomic<PcallFn> g_pcall_orig{nullptr};
@@ -253,41 +267,57 @@ int PcallDetour(LuaState* L, int nargs, int nresults, int errfunc) {
 }
 
 // ---------------------------------------------------------------- hook 安装
+// 关键：xLua 的调用路径不止 lua_pcallk（游戏实测主要走 lua_pcall）。
+// 两个都挂，谁命中都能 armed；只挂 pcallk 会永远收不到命中（日志只有 hooked 没有 armed）。
 bool InstallHook() {
   if (!Api().handle) return false;
-  const bool use_pcallk = Api().pcallk != nullptr;
-  void* target = use_pcallk ? reinterpret_cast<void*>(Api().pcallk)
-                            : reinterpret_cast<void*>(Api().pcall);
-  if (!target) {
-    LOGW("lua: libxlua 没有可用的 lua_pcallk/lua_pcall");
-    return false;
-  }
   MH_STATUS st = MH_Initialize();
   if (st != MH_OK && st != MH_ERROR_ALREADY_INITIALIZED) {
     LOGW("lua: MH_Initialize=%s", MH_StatusToString(st));
     return false;
   }
-  void* orig = nullptr;
-  st = MH_CreateHook(target, use_pcallk ? reinterpret_cast<void*>(&PcallkDetour)
-                                        : reinterpret_cast<void*>(&PcallDetour),
-                     &orig);
-  if (st != MH_OK || !orig) {
-    LOGW("lua: MH_CreateHook(%s @%p)=%s", use_pcallk ? "lua_pcallk" : "lua_pcall", target,
-         MH_StatusToString(st));
+  bool any = false;
+  if (Api().pcallk != nullptr) {
+    void* orig = nullptr;
+    st = MH_CreateHook(reinterpret_cast<void*>(Api().pcallk),
+                       reinterpret_cast<void*>(&PcallkDetour), &orig);
+    if (st == MH_OK && orig != nullptr) {
+      g_pcallk_orig.store(reinterpret_cast<PcallkFn>(orig), std::memory_order_release);
+      st = MH_EnableHook(reinterpret_cast<void*>(Api().pcallk));
+      if (st == MH_OK || st == MH_ERROR_ENABLED) {
+        any = true;
+        LOGI("lua: hooked lua_pcallk @%p", reinterpret_cast<void*>(Api().pcallk));
+      } else {
+        MH_RemoveHook(reinterpret_cast<void*>(Api().pcallk));
+        LOGW("lua: 启用 lua_pcallk hook 失败：%s", MH_StatusToString(st));
+      }
+    } else {
+      LOGW("lua: MH_CreateHook(lua_pcallk)=%s", MH_StatusToString(st));
+    }
+  }
+  if (Api().pcall != nullptr) {
+    void* orig = nullptr;
+    st = MH_CreateHook(reinterpret_cast<void*>(Api().pcall),
+                       reinterpret_cast<void*>(&PcallDetour), &orig);
+    if (st == MH_OK && orig != nullptr) {
+      g_pcall_orig.store(reinterpret_cast<PcallFn>(orig), std::memory_order_release);
+      st = MH_EnableHook(reinterpret_cast<void*>(Api().pcall));
+      if (st == MH_OK || st == MH_ERROR_ENABLED) {
+        any = true;
+        LOGI("lua: hooked lua_pcall @%p", reinterpret_cast<void*>(Api().pcall));
+      } else {
+        MH_RemoveHook(reinterpret_cast<void*>(Api().pcall));
+        LOGW("lua: 启用 lua_pcall hook 失败：%s", MH_StatusToString(st));
+      }
+    } else {
+      LOGW("lua: MH_CreateHook(lua_pcall)=%s", MH_StatusToString(st));
+    }
+  }
+  if (!any) {
+    LOGW("lua: libxlua 没有可用的 lua_pcallk/lua_pcall");
     return false;
   }
-  if (use_pcallk) {
-    g_pcallk_orig.store(reinterpret_cast<PcallkFn>(orig), std::memory_order_release);
-  } else {
-    g_pcall_orig.store(reinterpret_cast<PcallFn>(orig), std::memory_order_release);
-  }
-  st = MH_EnableHook(target);
-  if (st != MH_OK && st != MH_ERROR_ENABLED) {
-    MH_RemoveHook(target);
-    LOGW("lua: MH_EnableHook=%s", MH_StatusToString(st));
-    return false;
-  }
-  g_use_pcallk = use_pcallk;
+  g_use_pcallk = Api().pcallk != nullptr;
   {
     std::lock_guard<std::mutex> lk(g_mu);
     g_hook_installed = true;
@@ -295,8 +325,7 @@ bool InstallHook() {
     g_hook_time = std::chrono::steady_clock::now();
     g_cv.notify_all();
   }
-  LOGI("lua: hooked %s @%p，等待 armed（避开 loading）", use_pcallk ? "lua_pcallk" : "lua_pcall",
-       target);
+  LOGI("lua: hook 已安装（pcallk+pcall 双入口），等待 armed");
   return true;
 }
 
@@ -406,6 +435,11 @@ Outcome RunChunk(const std::string& chunk, int timeout_ms) {
 
 }  // namespace
 
+// 直接通道（DoString）执行器：定义在下方匿名命名空间，这里前置声明。
+namespace {
+bool ExecDirect(const std::string& chunk, std::string* out);
+}
+
 // ---------------------------------------------------------------- 内部接口（lua_internal.hpp）
 namespace detail {
 
@@ -416,7 +450,13 @@ int ExecChunkOnLuaThread(LuaState* L, const std::string& chunk, std::string* res
     g_injecting = true;
   }
   std::string out;
-  const bool ok = ExecChunkCore(L, chunk, &out);
+  bool ok = false;
+  if (L == nullptr && DirectMode()) {
+    // catalog 在"直接通道"下传入 nullptr：走 DoString，不碰 lua_State API
+    ok = ExecDirect(chunk, &out);
+  } else {
+    ok = ExecChunkCore(L, chunk, &out);
+  }
   {
     std::lock_guard<std::mutex> lk(g_mu);
     g_injecting = false;
@@ -525,6 +565,134 @@ int Inject(const char* chunk, InjectCallback cb, void* user) {
   g_queue.push_back(job);
   g_cv.notify_all();
   return job->id;
+}
+
+bool TryEnableDirect() {
+  if (g_direct.load()) return true;
+  void* fn = kibo::game::Method("Lens.Framework.Managers.LuaManager::DoString", 1);
+  if (fn == nullptr) return false;
+  g_dostring.store(fn, std::memory_order_release);
+  g_direct.store(true, std::memory_order_release);
+  {
+    std::lock_guard<std::mutex> lk(g_mu);
+    g_ready = true;
+    g_armed = true;
+    g_hook_installed = true;
+  }
+  g_cv.notify_all();
+  LOGI("lua: 直接通道就绪（LuaManager.DoString，无需 hook）");
+  return true;
+}
+
+bool DirectMode() { return g_direct.load(std::memory_order_acquire); }
+
+// 直接通道下的 catalog 驱动：catalog 不依赖 L（只用队列注入），传 nullptr 安全。
+void CatalogTick() {
+  if (!DirectMode()) return;
+  catalog::OnLuaThreadTick(nullptr);
+}
+
+namespace {
+bool ExecDirect(const std::string& chunk, std::string* out) {
+  void* fn = g_dostring.load(std::memory_order_acquire);
+  if (fn == nullptr) return false;
+  using StrNewFn = void* (*)(const char*);
+  static StrNewFn s_new = reinterpret_cast<StrNewFn>(kibo::api::RawExport("il2cpp_string_new"));
+  void* str = s_new != nullptr ? s_new(chunk.c_str()) : nullptr;
+  if (str == nullptr) { *out = "string_new 不可用"; return false; }
+  const void* mi = kibo::game::MethodInfoForPointer(fn);
+  try {
+    auto f = reinterpret_cast<void* (*)(void*, const void*)>(fn);
+    void* r = f(str, mi);
+    *out = r != nullptr ? "ok" : "ok";
+    return true;
+  } catch (...) {
+    *out = "托管异常（Lua 错误）";
+    return false;
+  }
+}
+}  // namespace
+
+// ---------------------------------------------------------------- 主线程 tick hook
+// Lua VM 只能由游戏自己的线程调用；渲染线程直接 DoString 会崩（实测）。
+// 方案：hook LuaManager::Tick（实例方法 argc=0，每帧主线程），在 detour 里执行排队的 Lua。
+namespace {
+using TickFn = void (*)(void* self, const void* method);
+
+void RunQueueDirect(int budget) {
+  for (int n = 0; n < budget; ++n) {
+    std::shared_ptr<Job> job;
+    {
+      std::lock_guard<std::mutex> lk(g_mu);
+      if (g_queue.empty()) return;
+      job = g_queue.front();
+      g_queue.pop_front();
+      g_injecting = true;
+    }
+    std::string out;
+    const bool ok = ExecDirect(job->chunk, &out);
+    InjectCallback cb = nullptr;
+    void* user = nullptr;
+    {
+      std::lock_guard<std::mutex> lk(g_mu);
+      job->ok = ok;
+      job->result = out;
+      job->done = true;
+      g_injecting = false;
+      if (!ok) g_last_error = out;
+      cb = job->cb;
+      user = job->user;
+    }
+    g_cv.notify_all();
+    if (!job->tag.empty()) {
+      if (ok) LOGI("lua: control %s ok: %s", job->tag.c_str(), out.c_str());
+      else LOGW("lua: control %s failed: %s", job->tag.c_str(), out.c_str());
+    }
+    if (cb) cb(job->id, ok, out.c_str(), user);
+  }
+}
+
+void TickDetour(void* self, const void* method) {
+  TickFn orig = reinterpret_cast<TickFn>(g_tick_orig.load(std::memory_order_acquire));
+  if (orig != nullptr) orig(self, method);
+  // 借 LuaManager.Tick（游戏主线程、每帧）驱动全部功能 Tick
+  kibo::driver::RunGameThreadTicks();
+  if (DirectMode()) {
+    RunQueueDirect(2);
+    catalog::OnLuaThreadTick(nullptr);
+  }
+}
+
+bool InstallTickHook() {
+  if (g_tick_installed.load()) return true;
+  void* target = kibo::game::Method("Lens.Framework.Managers.LuaManager::Tick", 0);
+  if (target == nullptr) return false;
+  MH_STATUS st = MH_Initialize();
+  if (st != MH_OK && st != MH_ERROR_ALREADY_INITIALIZED) return false;
+  void* orig = nullptr;
+  st = MH_CreateHook(target, reinterpret_cast<void*>(&TickDetour), &orig);
+  if (st != MH_OK || orig == nullptr) {
+    LOGW("lua: hook LuaManager.Tick 失败：%s", MH_StatusToString(st));
+    return false;
+  }
+  g_tick_orig.store(orig, std::memory_order_release);
+  st = MH_EnableHook(target);
+  if (st != MH_OK && st != MH_ERROR_ENABLED) {
+    MH_RemoveHook(target);
+    LOGW("lua: 启用 LuaManager.Tick hook 失败：%s", MH_StatusToString(st));
+    return false;
+  }
+  g_tick_installed.store(true);
+  LOGI("lua: 已 hook LuaManager.Tick（主线程执行 Lua），target=0x%llx",
+       static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(target)));
+  return true;
+}
+}  // namespace
+
+// 渲染线程只负责"准备好通道/装 tick hook"，绝不在这里执行 Lua
+void TickDirect() {
+  if (!DirectMode()) { TryEnableDirect(); return; }
+  if (!g_tick_installed.load()) InstallTickHook();
 }
 
 std::string RunIpcJson(const std::string& code) {

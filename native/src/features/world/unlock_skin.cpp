@@ -1122,9 +1122,7 @@ bool EnsureBindings() {
   if (g_bound) return true;
   if (!kibo::api::Ready()) return false;
   if (!OnGameThread()) return false;
-  const int gen = kibo::api::ImageGeneration();
-  if (gen == g_bind_gen.load()) return g_bound;  // 本代已尝试过
-  g_bind_gen.store(gen);
+  // 每次调用都尝试绑定（不再按镜像代数只试一次），确保程序集就绪后立刻绑定成功。
   return Bind();
 }
 

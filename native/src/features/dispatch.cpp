@@ -1,4 +1,5 @@
 // 功能模块统一入口实现（Lead 集成层）。
+#include "kibo/api.hpp"
 #include "kibo/features.hpp"
 
 #include <atomic>
@@ -14,6 +15,7 @@
 #include "features/driver_vulkan.hpp"
 #include "features/movement/common.hpp"
 #include "features/story/story_features.hpp"
+#include "features/world/unlock_allheroes.hpp"
 #include "features/world/world_features.hpp"
 #include "kibo/game_api.hpp"
 #include "kibo/lua.hpp"
@@ -200,6 +202,44 @@ bool ApplySet(const char* control_id, double value) {
 
 bool ApplyAction(const char* control_id) {
   if (control_id == nullptr || *control_id == '\0') return false;
+  // 临时调试探针：核对类/方法解析（用于定位 InputManager 方法解析失败）
+  if (std::strcmp(control_id, "world.allheroProbe") == 0) {
+    kibo::world::unlock_allheroes::EnsureBindings();
+    kibo::world::unlock_allheroes::RequestProbe();
+    LOGI("[Kibo] allhero 探针已排队（下一帧游戏线程执行）");
+    return true;
+  }
+  if (std::strcmp(control_id, "kibo.probe.method") == 0) {
+    struct Sample {
+      const char* cls;
+      const char* method;
+      int argc;
+    };
+    static const Sample kSamples[] = {
+        {"Lens.Framework.Managers.InputManager", "GetKeyCache", 1},
+        {"Lens.Framework.Managers.InputManager", "OnKeyEvent", 3},
+        {"Lens.Framework.Managers.InputManager", "OnAxisEvent", 2},
+        {"Lens.Framework.Managers.InputManager", "HookKey", 2},
+        {"Lens.Framework.Managers.JoystickManager", "GetPlayerJoystick", 0},
+        {"Lens.Framework.UI.LJoystick", "get_Direction", 0},
+        {"Azur.Gameplay.PlayerModule.HeroStore", "HasHeroClothing", 1},
+        {"Azur.Gameplay.Table.TDHeroTable", "GetAllHeroList", 0},
+        {"Azur.Gameplay.Table.TDHeroTable", "GetData", 2},
+        {"Azur.Gameplay.Table.TDHeroClothingTable", "GetHeroClothingData", 1},
+        {"Lens.Gameplay.UI.Util.GameUtil", "RefreshSkill", 3},
+        {"Azur.Gameplay.Table.TDHomeDormSceneTable", "GetInstance", 1},
+        {"Azur.Gameplay.Table.TDHomeDormSceneTable", "GetData", 2},
+        {"Azur.Gameplay.PlayerModule.MyPlayerPositionComponent", "TryResolveTableBirthByWorldId", 3},
+        {"Azur.Gameplay.PlayerModule.PlayerManager", "get_myDisplayPlayerId", 0},
+        {"Azur.Gameplay.PlayerModule.PlayerManager", "get_isMountMainControl", 0},
+    };
+    for (const Sample& s2 : kSamples) {
+      void* k = kibo::api::FindClass(s2.cls);
+      void* m = kibo::api::FindMethod((std::string(s2.cls) + "::" + s2.method).c_str(), s2.argc);
+      LOGI("[Kibo/probe] %s::%s argc=%d -> class=%p method=%p", s2.cls, s2.method, s2.argc, k, m);
+    }
+    return true;
+  }
   LOGI("[Kibo] exec: action %s", control_id);
   std::string err;
   if (kibo::world::Execute(control_id, &err)) return true;

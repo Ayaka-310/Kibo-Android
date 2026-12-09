@@ -102,13 +102,46 @@ const char* ErrorPtr() {
 }
 
 void* ClassOf(void* obj) { return obj != nullptr ? *reinterpret_cast<void**>(obj) : nullptr; }
+void* ParentOf(void* klass) {
+  using ParentFn = void* (*)(void*);
+  static ParentFn fn = reinterpret_cast<ParentFn>(kibo::api::RawExport("il2cpp_class_get_parent"));
+  return fn != nullptr && klass != nullptr ? fn(klass) : nullptr;
+}
+// 本类 → 基类（PlayerUnitAdapter/FormationHero 的部分成员在泛型/基类上）。
+// 最终兜底：通用名字层解析（见 unlock_allheroes.cpp 注释）
+void* FindByApiFallback(void* klass, const char* name, int argc) {
+  using NameFn = const char* (*)(void*);
+  static NameFn fn_name = reinterpret_cast<NameFn>(kibo::api::RawExport("il2cpp_class_get_name"));
+  static NameFn fn_ns = reinterpret_cast<NameFn>(kibo::api::RawExport("il2cpp_class_get_namespace"));
+  if (fn_name == nullptr || klass == nullptr || name == nullptr) return nullptr;
+  const char* cn = fn_name(klass);
+  if (cn == nullptr) return nullptr;
+  const char* ns = fn_ns != nullptr ? fn_ns(klass) : nullptr;
+  std::string full;
+  if (ns != nullptr && *ns != 0) { full = ns; full += '.'; }
+  full += cn; full += "::"; full += name;
+  void* m = kibo::api::FindMethod(full.c_str(), argc);
+  if (m != nullptr) LOGW("[Kibo/world] hero_refresh 走通用名字解析：%s(argc=%d)", full.c_str(), argc);
+  return m;
+}
+
 void* FindFn(void* klass, const char* name, int argc) {
   if (klass == nullptr || T().class_get_method_from_name == nullptr) return nullptr;
-  return T().class_get_method_from_name(klass, name, argc);
+  for (void* k = klass; k != nullptr; k = ParentOf(k)) {
+    if (void* fn = T().class_get_method_from_name(k, name, argc)) {
+      if (k != klass) LOGW("[Kibo/world] hero_refresh 绑定走基类：%s argc=%d", name, argc);
+      return fn;
+    }
+  }
+  if (void* m = FindByApiFallback(klass, name, argc)) return m;
+  return nullptr;
 }
 void* FindFld(void* klass, const char* name) {
   if (klass == nullptr || T().class_get_field_from_name == nullptr) return nullptr;
-  return T().class_get_field_from_name(klass, name);
+  for (void* k = klass; k != nullptr; k = ParentOf(k)) {
+    if (void* f = T().class_get_field_from_name(k, name)) return f;
+  }
+  return nullptr;
 }
 bool Invoke(void* fn, void* self, void** args, void** out) {
   if (fn == nullptr) {
@@ -523,10 +556,6 @@ bool RestoreAllImpl(std::string* error) {
 
 // ---------------------------------------------------------------- 对外接口
 bool EnsureBindings() {
-  if (!g_stats_bound) {
-    const uint64_t now = NowMs();
-    if (now < g_stats_next_try.exchange(now + 2000)) return false;
-  }
   if (g_stats_bound) return true;
   if (!api::Ready()) return false;
   if (!OnGameThread()) return false;
@@ -591,10 +620,6 @@ void Tick(uint64_t now_ms) {
 
 // ---------------------------------------------------------------- 组 2：refreshHeroes
 bool EnsureRefreshBindings() {
-  if (!g_refresh_bound) {
-    const uint64_t now = NowMs();
-    if (now < g_refresh_next_try.exchange(now + 2000)) return false;
-  }
   if (g_refresh_bound) return true;
   if (!api::Ready()) return false;
   if (!OnGameThread()) return false;

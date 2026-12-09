@@ -273,6 +273,41 @@ JNIEXPORT void JNICALL Java_com_kibo_overlay_NativeBridge_nativeSetAvailableCsv(
   kibo::MenuUiSetAvailableCsv(s.c_str());
 }
 
+// 配置保存/读取（宿主传 filesDir 路径）
+JNIEXPORT jboolean JNICALL Java_com_kibo_overlay_NativeBridge_nativeSaveConfig(JNIEnv* env, jclass,
+                                                                              jstring path) {
+  const std::string p = JStr(env, path);
+  return kibo::MenuUiSaveConfig(p.c_str()) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL Java_com_kibo_overlay_NativeBridge_nativeLoadConfig(JNIEnv* env, jclass,
+                                                                              jstring path) {
+  const std::string p = JStr(env, path);
+  return kibo::MenuUiLoadConfig(p.c_str()) ? JNI_TRUE : JNI_FALSE;
+}
+
+// 文本输入请求：菜单点中文本框时由宿主弹系统输入框
+JNIEXPORT jstring JNICALL Java_com_kibo_overlay_NativeBridge_nativePollTextRequest(JNIEnv* env, jclass) {
+  const char* req = kibo::MenuUiPollTextRequest();
+  if (req == nullptr) return nullptr;
+  return env->NewStringUTF(req);
+}
+
+JNIEXPORT void JNICALL Java_com_kibo_overlay_NativeBridge_nativeApplyText(JNIEnv* env, jclass,
+                                                                         jstring id, jstring text) {
+  const std::string sid = JStr(env, id);
+  const std::string stext = JStr(env, text);
+  kibo::MenuUiApplyText(sid.c_str(), stext.c_str());
+}
+
+// 后端动态下拉选项回传（宿舍换装等）
+JNIEXPORT void JNICALL Java_com_kibo_overlay_NativeBridge_nativeSetComboOptions(JNIEnv* env, jclass,
+                                                                               jstring id, jstring csv) {
+  const std::string sid = JStr(env, id);
+  const std::string scsv = JStr(env, csv);
+  kibo::MenuUiSetComboOptions(sid.c_str(), scsv.c_str());
+}
+
 // 后端数值回传（读坐标 → 菜单 X/Y/Z 滑块）
 JNIEXPORT void JNICALL Java_com_kibo_overlay_NativeBridge_nativeSetNumber(JNIEnv* env, jclass,
                                                                           jstring id, jdouble value) {

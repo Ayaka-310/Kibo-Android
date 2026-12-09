@@ -8,6 +8,7 @@
 //     不在该线程调用任何游戏方法（未解析名字时也只是惰性重试，不刷屏）。
 #include "features/movement/common.hpp"
 
+#include "features/movement/movement_uid.hpp"
 #include "features/battle/common.hpp"
 #include "features/world/world_features.hpp"
 
@@ -340,6 +341,7 @@ bool ApplyNow(const char* key, double value) {
   if (std::strcmp(bare, "__restore_all") == 0) {  // Stop() 的排队形态
     visual::RestoreAll();
     move::RestoreAll();
+    uid::RestoreAll();
     return true;
   }
   if (std::strcmp(bare, "fpsUnlock") == 0) return visual::SetFpsUnlock(Enabled(value));
@@ -349,8 +351,11 @@ bool ApplyNow(const char* key, double value) {
   if (std::strcmp(bare, "fovValue") == 0) return visual::SetFovValue(static_cast<float>(value));
   if (std::strcmp(bare, "noFade") == 0) return visual::SetNoFade(Enabled(value));
   if (std::strcmp(bare, "hideUi") == 0) return visual::SetHideUi(Enabled(value));
-  if (std::strcmp(bare, "customUid") == 0 || std::strcmp(bare, "customUidText") == 0) {
-    return Unavailable(bare);
+  // 自定义 UID（安卓版）：数值型 UID 字段写 PlayerInfoData.id（见 movement_uid.cpp）
+  if (std::strcmp(bare, "customUid") == 0) return uid::SetEnabled(Enabled(value));
+  if (std::strcmp(bare, "customUidText") == 0) {
+    LogOnce("uid:setnum", "customUidText 是文本控件（十进制字符串），应走 SetText 下发");
+    return false;
   }
   if (std::strncmp(bare, "esp", 3) == 0) return Unavailable(bare);
   if (std::strcmp(bare, "gameSpeed") == 0) return move::SetGameSpeed(Enabled(value));
@@ -372,7 +377,7 @@ bool ApplyNow(const char* key, double value) {
 bool ApplyTextNow(const char* key, const char* value) {
   (void)value;
   const char* bare = Bare(key);
-  if (std::strcmp(bare, "customUidText") == 0) return Unavailable(bare);
+  if (std::strcmp(bare, "customUidText") == 0) return uid::SetText(value);
   return false;  // 其它文本 key（collectKeyword 等）属 world 模块，静默放行
 }
 
@@ -438,9 +443,9 @@ void RegisterFeatures() {
     game::RegisterFeature("movement.fovValue", &visual::AvailableFov);
     game::RegisterFeature("movement.noFade", &visual::AvailableNoFade);
     game::RegisterFeature("movement.hideUi", &visual::AvailableHideUi);
-    // 自定义 UID：缺 managed string / 数组 / GC 句柄 API（见文档），明确注册为不可用
-    game::RegisterFeature("movement.customUid", nullptr);
-    game::RegisterFeature("movement.customUidText", nullptr);
+    // 自定义 UID（安卓版）：写 PlayerInfoData.id（uint32），见 movement_uid.cpp
+    game::RegisterFeature("movement.customUid", &uid::Available);
+    game::RegisterFeature("movement.customUidText", &uid::Available);
     // 视觉页 ESP 一组：属 M4（实体遍历 + 悬浮窗叠加渲染），本批次明确注册为不可用
     for (const char* id : {"movement.esp", "movement.espRange", "movement.espMonsters",
                            "movement.espBox", "movement.espHp", "movement.espName",
@@ -525,6 +530,8 @@ void TickFrame(float dt) {
   if (!g_frame_driver_logged.exchange(true)) {
     LOGI("[Kibo/movement] 每帧驱动已接入：Present 帧 TickFrame（dt 取自 present 间隔）");
   }
+  // 自定义 UID：开关期间每 2s 校验一次（游戏线程；被服务器回写时补写）。
+  uid::TickFrame();
   TickImpl(measured > 0.0f && measured < 0.1f ? measured : 0.016f);
 }
 
@@ -545,6 +552,7 @@ void Stop() {
   }
   visual::RestoreAll();
   move::RestoreAll();
+  uid::RestoreAll();
 }
 
 void SetFlightInput(float forward, float strafe, float up, bool boost) {

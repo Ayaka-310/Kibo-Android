@@ -300,7 +300,8 @@ struct Checks {
 };
 Checks g_checks;
 // 延迟关地图：落地完成后再关（避免与写坐标同帧触发 NavmeshCut 崩溃）
-std::atomic<bool> g_close_pending{false};
+// 落地后延时关闭大地图：落地瞬间游戏在重建导航网格，立刻关页面会崩（tombstone 证实）。
+std::atomic<uint64_t> g_close_due_ms{0};
 
 bool AcquireChecks(std::string* error) {
   if (g_checks.owned) return true;
@@ -511,7 +512,7 @@ bool Action(const char* id, std::string* error) {
   // 不在这一帧直接关地图：关页面与写传送坐标同帧会让游戏的 NavmeshCut job 崩。
   // 改为"落地完成后由 Tick 关闭"，功能效果相同。
   const bool close_after = g.close_after && kEnableMapAutoClose;
-  if (close_after) g_close_pending.store(true, std::memory_order_release);
+  if (close_after) g_close_due_ms.store(NowMs() + 1500, std::memory_order_release);
   Vec3 player{};
   const bool have_player = PlayerPosition(&player, nullptr);
   const float hint = have_player && std::isfinite(player.y) ? player.y : destination.y;
@@ -598,9 +599,13 @@ void Tick(uint64_t now_ms) {
   GroundTeleportTick(now_ms);
   // PC Tick 的收尾：传送结束（落地 / 3.5s 超时 / 切世界被取消）后恢复检查。
   if (g_checks.owned && !GroundTransferPending()) RestoreChecks();
-  // 延迟关地图：落地/超时/取消后关闭页面（避开与写坐标同帧）
-  if (!GroundTransferPending() && g_close_pending.exchange(false, std::memory_order_acq_rel)) {
-    CloseMapPage();
+  // 延时关地图：传送结束（落地/超时）后再等 1.5s，避开导航网格重建窗口
+  if (!GroundTransferPending()) {
+    const uint64_t due = g_close_due_ms.load(std::memory_order_acquire);
+    if (due != 0 && NowMs() >= due) {
+      g_close_due_ms.store(0, std::memory_order_release);
+      CloseMapPage();
+    }
   }
 }
 

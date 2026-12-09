@@ -14,6 +14,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <string>
@@ -60,7 +61,7 @@ const char* const kMenuGlyphs =
     "毕气水沿法波注活浇测浮消清游源满激点热烹片牧物特率玩环现球理生用田由画界的皮目瞬瞳石矿破示禁离种科秒称移空突窗立站等筑筛"
     "算箭箱籍类索级绑结续编缩罩置肤胜能脉脱自舍色节英范获菜蓝蔽藏虚蛋血补表装覆观规视觉角解触计认记设词话询语读象货贴费资距跳"
     "身轮载达过近进连迷送选途速道遮邮部配醒采重野量钓锁锅锚键镜闪闭间队防附限除随隐隔雄集零雷雾靠面韧音页项领题风饪骨高鱼黄默"
-    "倒农列呼序总按排热田菜表计配"  // 队友新增文案（家园/剧情/统计）用到的字
+    "倒农列呼序总按排热田菜表计配没"  // 队友新增文案（家园/剧情/统计/配置）用到的字
     "（）";
 // 标点/符号区段（含 ...、-、・、全角括号等）
 const ImWchar kPunctRanges[] = {
@@ -103,7 +104,13 @@ bool g_reset_scroll = false;
 // 控件本地状态（M1 只做界面：可点可选可拖，但不接入游戏，也不落盘）
 std::map<std::string, bool> g_toggle_state;
 std::map<std::string, double> g_num_state;
+// 文本类控件的当前值 + 待处理的原生输入请求（"id\ncurrent"）
+std::map<std::string, std::string> g_text_state;
+std::string g_text_req;
+MenuModel* g_model_ptr = nullptr;  // 当前菜单模型（MenuUiFrame 每帧更新），供文本回填用
 std::map<std::string, int> g_combo_state;
+// 动态下拉选项（来自游戏进程：宿舍换装等）：id -> [(value,label)]
+std::map<std::string, std::vector<std::pair<std::string, std::string>>> g_combo_dynamic;
 std::map<std::string, bool> g_available;
 MenuChangeCallback g_change_cb = nullptr;
 double g_unhooked_hint_at = -100.0;
@@ -386,7 +393,7 @@ void AddChineseFont(const char* font_path) {
       "只实层改暂现禁"
       "折叠展开关闭隐藏小球退出设置关于界面性能当前版本页内标签基础进阶"
       "丁为令入占回在块型容寸就尺张态悬成找拉持据接支效是析染浮渲滑状相瞄窗端绑绪缺落蓝行要认输造释钮需项飞首默"
-      "倒农列呼序总按排热田菜表计配";
+      "倒农列呼序总按排热田菜表计配没";
   if (g_font_model != nullptr) CollectMenuText(*g_font_model, &text);
 
   ImFontGlyphRangesBuilder builder;
@@ -535,7 +542,7 @@ void DrawTitleBar(MenuState& state, float w, float scale) {
   dl->AddText(ImVec2(wp.x + 36.0f * scale, ly), ImGui::GetColorU32(kAccent), "KIBO");
   const float brand_w = ImGui::CalcTextSize("KIBO").x;
   dl->AddText(ImVec2(wp.x + 36.0f * scale + brand_w + 10.0f * scale, ly),
-              ImGui::GetColorU32(kTextDim), "蓝原 ・ M1 悬浮窗骨架");
+              ImGui::GetColorU32(kTextDim), "蓝原 ・ Kibo");
   if (!g_font_error.empty()) {
     // 字体失败：顶部用 ASCII 明示，方便截图诊断（绝不再静默变问号）
     char banner[320];
@@ -631,7 +638,7 @@ void DrawNav(const MenuModel& model, MenuState& state, float scale, float nav_w,
     if (remain > ImGui::GetTextLineHeight() + 10.0f * scale) {
       ImGui::SetCursorPosY(ImGui::GetCursorPosY() + remain - ImGui::GetTextLineHeight() -
                            6.0f * scale);
-      ImGui::TextDisabled("M1 ・ 骨架");
+      ImGui::TextDisabled(" ");
     }
   }
   ImGui::EndChild();
@@ -651,8 +658,6 @@ void DrawStatusLine(const Page& page, int total_controls, float scale) {
   const float ty = p.y + (hgt - ImGui::GetTextLineHeight()) * 0.5f;
   dl->AddCircleFilled(ImVec2(p.x + 13.0f * scale, p.y + hgt * 0.5f), 3.5f * scale,
                       ImGui::GetColorU32(kWarn));
-  dl->AddText(ImVec2(p.x + 24.0f * scale, ty), ImGui::GetColorU32(kWarn),
-              "悬浮窗骨架 ・ 可操作但不生效");
 
   int cards = 0;
   for (const Tab& t : page.tabs) cards += static_cast<int>(t.sections.size());
@@ -663,6 +668,11 @@ void DrawStatusLine(const Page& page, int total_controls, float scale) {
         if (ControlAvailable(c)) ++ready;
       }
     }
+  }
+  {
+    char head[96];
+    std::snprintf(head, sizeof(head), "已接入 %d/%d 项", ready, total_controls);
+    dl->AddText(ImVec2(p.x + 24.0f * scale, ty), ImGui::GetColorU32(kWarn), head);
   }
   char tail[128];
   std::snprintf(tail, sizeof(tail), "%d 张卡片 ・ %d 个控件 ・ 已接入 %d", cards, total_controls,
@@ -747,41 +757,120 @@ void BuildNumberFormat(char* out, size_t n, const Control& c, bool integer) {
   }
 }
 
+
+// 每个功能的加减步长（用户要求各不相同；等具体数值确定后只改这张表）
+double StepForControl(const Control& c) {
+  static const std::map<std::string, double> kSteps = {
+      {"movement.teleportX", 10.0}, {"movement.teleportY", 10.0}, {"movement.teleportZ", 10.0},
+      {"movement.moveMultiplier", 0.1}, {"movement.gameMultiplier", 0.1},
+      {"movement.fovValue", 5.0}, {"movement.targetFps", 5.0},
+      {"movement.flightSpeed", 1.0}, {"battle.multiHitCount", 1.0},
+      {"story.storySpeedMultiplier", 0.1}, {"pickup.range", 1.0},
+      {"world.heroLevel", 10.0}, {"exploration.stepDelay", 0.5},
+      {"world.puzzleId", 1.0}, {"world.puzzleWorldmapId", 1.0},
+  };
+  auto it = kSteps.find(c.id);
+  if (it != kSteps.end()) return it->second;
+  if (c.step > 0.0) return c.step;
+  if (c.type == "int") return 1.0;
+  if (c.has_range) {
+    const double span = c.max_v - c.min_v;
+    if (span >= 1000.0) return 10.0;
+    if (span >= 100.0) return 1.0;
+    if (span >= 10.0) return 0.5;
+    if (span >= 1.0) return 0.1;
+    return 0.01;
+  }
+  return 1.0;
+}
+
+// 数值控件统一改成：左 [-] + 只读滑条 + 右 [+]，滑条不可拖
+void DrawStepper(const Control& c, float scale) {
+  double& d = NumberStateOf(c);
+  const double step = StepForControl(c);
+  const double mn = c.has_range ? c.min_v : 0.0;
+  const double mx = c.has_range ? c.max_v : (c.type == "int" ? 100.0 : 1.0);
+  const double hi = mx > mn ? mx : mn + 1.0;
+  const float btn = 36.0f * scale;
+  char fmt[48];
+  BuildNumberFormat(fmt, sizeof(fmt), c, c.type == "int");
+  bool changed = false;
+  if (ImGui::Button("-", ImVec2(btn, 0.0f))) {
+    d = d - step;
+    if (d < mn) d = mn;
+    changed = true;
+  }
+  ImGui::SameLine();
+  if (c.type == "int") {
+    int v = static_cast<int>(std::lround(d));
+    const int imn = static_cast<int>(std::lround(mn));
+    const int imx = static_cast<int>(std::lround(hi));
+    ImGui::BeginDisabled();
+    ImGui::SliderInt("##value", &v, imn, imx, fmt);
+    ImGui::EndDisabled();
+  } else {
+    float v = static_cast<float>(d);
+    ImGui::BeginDisabled();
+    ImGui::SliderFloat("##value", &v, static_cast<float>(mn), static_cast<float>(hi), fmt);
+    ImGui::EndDisabled();
+  }
+  ImGui::SameLine();
+  if (ImGui::Button("+", ImVec2(btn, 0.0f))) {
+    d = d + step;
+    if (d > hi) d = hi;
+    changed = true;
+  }
+  if (changed) EmitChange(c, 1, d, nullptr);
+}
+
 void DrawControlWidget(const Control& c, float scale) {
   if (c.type == "toggle") {
     bool& v = ToggleStateOf(c);
     if (ImGui::Checkbox("##value", &v)) EmitChange(c, 0, v ? 1.0 : 0.0, nullptr);
     return;
   }
-  if (c.type == "slider") {
-    double& d = NumberStateOf(c);
-    float v = static_cast<float>(d);
-    float mn = c.has_range ? static_cast<float>(c.min_v) : 0.0f;
-    float mx = c.has_range ? static_cast<float>(c.max_v) : 1.0f;
-    if (mx <= mn) mx = mn + 1.0f;
-    char fmt[48];
-    BuildNumberFormat(fmt, sizeof(fmt), c, false);
-    if (ImGui::SliderFloat("##value", &v, mn, mx, fmt, ImGuiSliderFlags_None)) {
-      d = v;
-      EmitChange(c, 1, d, nullptr);
+  // ID 类控件：范围太大（0..2^31），必须用输入框直接输入数字
+  if (c.id == "world.puzzleId" || c.id == "world.puzzleWorldmapId") {
+    static std::map<std::string, std::string> s_buf;
+    std::string& buf = s_buf[c.id];
+    if (buf.empty()) {
+      char init[32];
+      std::snprintf(init, sizeof(init), "%.0f", NumberStateOf(c));
+      buf = init;
     }
+    const std::string shown = buf.empty() ? std::string("（点按输入）") : buf;
+    if (ImGui::Button((shown + "##id").c_str(), ImVec2(220.0f * scale, 0.0f))) {
+      g_text_req = c.id + "\n" + buf;
+    }
+    return;
+  }
+  if (c.type == "slider" || c.type == "float" || c.type == "double") {
+    DrawStepper(c, scale);
     return;
   }
   if (c.type == "int") {
-    double& d = NumberStateOf(c);
-    int v = static_cast<int>(std::lround(d));
-    int mn = c.has_range ? static_cast<int>(std::lround(c.min_v)) : 0;
-    int mx = c.has_range ? static_cast<int>(std::lround(c.max_v)) : 100;
-    if (mx <= mn) mx = mn + 1;
-    char fmt[48];
-    BuildNumberFormat(fmt, sizeof(fmt), c, true);
-    if (ImGui::SliderInt("##value", &v, mn, mx, fmt, ImGuiSliderFlags_None)) {
-      d = v;
-      EmitChange(c, 1, d, nullptr);
-    }
+    DrawStepper(c, scale);
     return;
   }
   if (c.type == "combo") {
+    auto dyn = g_combo_dynamic.find(c.id);
+    if (dyn != g_combo_dynamic.end() && !dyn->second.empty()) {
+      int& sel = ComboStateOf(c);
+      if (sel < 0 || sel >= static_cast<int>(dyn->second.size())) sel = 0;
+      const std::string preview = dyn->second[static_cast<size_t>(sel)].second;
+      if (ImGui::BeginCombo("##value", preview.c_str(), ImGuiComboFlags_None)) {
+        for (size_t i = 0; i < dyn->second.size(); ++i) {
+          const bool selected = (static_cast<int>(i) == sel);
+          if (ImGui::Selectable(dyn->second[i].second.c_str(), selected)) {
+            sel = static_cast<int>(i);
+            // 把 value（itemId）作为 text 发给游戏进程
+            EmitChange(c, 2, sel, dyn->second[i].first.c_str());
+          }
+        }
+        ImGui::EndCombo();
+      }
+      return;
+    }
     int& sel = ComboStateOf(c);
     if (sel < 0 || sel >= static_cast<int>(c.options.size())) sel = 0;
     const std::string preview = c.options.empty() ? std::string("（空）") : c.options[static_cast<size_t>(sel)].second;
@@ -810,9 +899,11 @@ void DrawControlWidget(const Control& c, float scale) {
       ImGui::TextDisabled("（仅 PC 快捷键）");
       return;
     }
-    char buf[96];
-    std::snprintf(buf, sizeof(buf), "%s", (c.type == "input") ? "未绑定" : "-");
-    ImGui::InputText("##value", buf, sizeof(buf), ImGuiInputTextFlags_ReadOnly);
+    const std::string cur = g_text_state.count(c.id) ? g_text_state[c.id] : std::string();
+    const std::string shown = cur.empty() ? std::string("（点按输入）") : cur;
+    if (ImGui::Button((shown + "##text").c_str(), ImVec2(220.0f * scale, 0.0f))) {
+      g_text_req = c.id + "\n" + cur;
+    }
     return;
   }
   (void)scale;
@@ -983,16 +1074,12 @@ void DrawFooter(MenuState& state, float scale, float w, float h) {
   dl->AddRectFilled(p, ImVec2(p.x + w, p.y + fh), ImGui::GetColorU32(kFooterBg));
   dl->AddLine(ImVec2(p.x, p.y), ImVec2(p.x + w, p.y), ImGui::GetColorU32(kCardBorder));
   const float ty = p.y + (fh - ImGui::GetTextLineHeight()) * 0.5f;
-  char font_line[512];
+  // 正常情况下不显示字体信息；只有字体加载失败时才提示（便于排障）
   if (!g_font_error.empty()) {
+    char font_line[512];
     std::snprintf(font_line, sizeof(font_line), "FONT FAIL | %s", g_font_error.c_str());
-  } else {
-    const char* base = g_font_path_used.c_str();
-    const char* slash = std::strrchr(base, '/');
-    std::snprintf(font_line, sizeof(font_line), "字体 %s ・ %d/%d glyph",
-                  slash ? slash + 1 : base, g_font_glyph_found, g_font_glyph_needed);
+    dl->AddText(ImVec2(p.x + 14.0f * scale, ty), ImGui::GetColorU32(kTextDim), font_line);
   }
-  dl->AddText(ImVec2(p.x + 14.0f * scale, ty), ImGui::GetColorU32(kTextDim), font_line);
 
   const char* right = "拖动标题栏移动 ・ 右下角缩放";
   const float rw = ImGui::CalcTextSize(right).x;
@@ -1027,6 +1114,169 @@ void DrawFooter(MenuState& state, float scale, float w, float h) {
 
 // ---------------------------------------------------------------- 公共接口
 // 游戏进程上报的"已接入控件 id"（逗号分隔）。空/为 null 表示全部未接入。
+const char* MenuUiPollTextRequest() {
+  static thread_local std::string out;
+  if (g_text_req.empty()) return nullptr;
+  out = g_text_req;
+  g_text_req.clear();
+  return out.c_str();
+}
+
+void MenuUiApplyText(const char* id, const char* text) {
+  if (id == nullptr || *id == 0) return;
+  g_text_state[id] = text != nullptr ? text : "";
+  if (g_model_ptr == nullptr) return;
+  // 找到控件：文本类按 text 下发；ID 类同时更新数值并按文本下发
+  for (const Page& page : g_model_ptr->pages) {
+    for (const Tab& tab : page.tabs) {
+      for (const Section& sec : tab.sections) {
+        for (const Control& c : sec.controls) {
+          if (c.id != id) continue;
+          if (c.id == "world.puzzleId" || c.id == "world.puzzleWorldmapId") {
+            char* end = nullptr;
+            const unsigned long long v = std::strtoull(text, &end, 10);
+            if (end != text) NumberStateOf(const_cast<Control&>(c)) = static_cast<double>(v);
+          }
+          EmitChange(c, 2, 0.0, text);
+          return;
+        }
+      }
+    }
+  }
+}
+
+
+// ---------------------------------------------------------------- 配置保存/读取
+// 格式（文本行，UTF-8）：
+//   T<TAB>id<TAB>0|1        开关
+//   N<TAB>id<TAB>数值        数值
+//   S<TAB>id<TAB>文本        文本（\t/\n 转义）
+//   C<TAB>id<TAB>索引       下拉
+bool MenuUiSaveConfig(const char* path) {
+  if (path == nullptr) return false;
+  FILE* f = std::fopen(path, "w");
+  if (f == nullptr) return false;
+  for (const auto& kv : g_toggle_state) {
+    std::fprintf(f, "T\t%s\t%d\n", kv.first.c_str(), kv.second ? 1 : 0);
+  }
+  for (const auto& kv : g_num_state) {
+    std::fprintf(f, "N\t%s\t%.17g\n", kv.first.c_str(), kv.second);
+  }
+  for (const auto& kv : g_text_state) {
+    std::string v = kv.second;
+    std::string esc;
+    for (char ch : v) {
+      if (ch == '\n') esc += "\\n";
+      else if (ch == '\t') esc += "\\t";
+      else esc += ch;
+    }
+    std::fprintf(f, "S\t%s\t%s\n", kv.first.c_str(), esc.c_str());
+  }
+  for (const auto& kv : g_combo_state) {
+    std::fprintf(f, "C\t%s\t%d\n", kv.first.c_str(), kv.second);
+  }
+  std::fclose(f);
+  LOGI("[Kibo/menu] 配置已保存：%s", path);
+  return true;
+}
+
+namespace {
+std::string Unescape(const std::string& in) {
+  std::string out;
+  for (size_t i = 0; i < in.size(); ++i) {
+    if (in[i] == '\\' && i + 1 < in.size()) {
+      const char n = in[++i];
+      out += (n == 'n') ? '\n' : (n == 't' ? '\t' : n);
+    } else {
+      out += in[i];
+    }
+  }
+  return out;
+}
+}  // namespace
+
+bool MenuUiLoadConfig(const char* path) {
+  if (path == nullptr) return false;
+  FILE* f = std::fopen(path, "r");
+  if (f == nullptr) {
+    LOGW("[Kibo/menu] 没有配置文件：%s", path);
+    return false;
+  }
+  char line[1024];
+  int n = 0;
+  while (std::fgets(line, sizeof(line), f) != nullptr) {
+    std::string s(line);
+    while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
+    const size_t t1 = s.find('\t');
+    if (t1 == std::string::npos) continue;
+    const size_t t2 = s.find('\t', t1 + 1);
+    if (t2 == std::string::npos) continue;
+    const std::string kind = s.substr(0, t1);
+    const std::string id = s.substr(t1 + 1, t2 - t1 - 1);
+    const std::string val = s.substr(t2 + 1);
+    if (id.empty()) continue;
+    if (kind == "T") {
+      g_toggle_state[id] = (val == "1");
+    } else if (kind == "N") {
+      g_num_state[id] = std::strtod(val.c_str(), nullptr);
+    } else if (kind == "S") {
+      g_text_state[id] = Unescape(val);
+    } else if (kind == "C") {
+      g_combo_state[id] = std::atoi(val.c_str());
+    }
+    ++n;
+  }
+  std::fclose(f);
+  // 把读到的状态下发给游戏（渲染线程只入队，由 Java 侧 pollChange 发送）
+  if (g_model_ptr != nullptr) {
+    for (const Page& page : g_model_ptr->pages) {
+      for (const Tab& tab : page.tabs) {
+        for (const Section& sec : tab.sections) {
+          for (const Control& c : sec.controls) {
+            if (c.type == "toggle") {
+              auto it = g_toggle_state.find(c.id);
+              if (it != g_toggle_state.end()) EmitChange(c, 0, it->second ? 1.0 : 0.0, nullptr);
+            } else if (c.type == "int" || c.type == "slider" || c.type == "float" ||
+                       c.type == "double") {
+              auto it = g_num_state.find(c.id);
+              if (it != g_num_state.end()) EmitChange(c, 1, it->second, nullptr);
+            } else if (c.type == "text" || c.type == "input") {
+              auto it = g_text_state.find(c.id);
+              if (it != g_text_state.end()) EmitChange(c, 2, 0.0, it->second.c_str());
+            }
+          }
+        }
+      }
+    }
+  }
+  LOGI("[Kibo/menu] 配置已读取：%s（%d 项，已下发游戏）", path, n);
+  return true;
+}
+
+void MenuUiSetComboOptions(const char* id, const char* csv) {
+  if (id == nullptr || *id == 0) return;
+  std::vector<std::pair<std::string, std::string>> items;
+  if (csv != nullptr) {
+    std::string all(csv);
+    size_t start = 0;
+    while (start <= all.size()) {
+      const size_t semi = all.find(';', start);
+      const std::string one = all.substr(start, semi == std::string::npos ? std::string::npos : semi - start);
+      if (!one.empty()) {
+        const size_t bar = one.find('|');
+        if (bar == std::string::npos) {
+          items.emplace_back(one, one);
+        } else {
+          items.emplace_back(one.substr(0, bar), one.substr(bar + 1));
+        }
+      }
+      if (semi == std::string::npos) break;
+      start = semi + 1;
+    }
+  }
+  g_combo_dynamic[id] = std::move(items);
+}
+
 void MenuUiSetNumber(const char* id, double value) {
   if (id == nullptr || *id == 0) return;
   g_num_state[id] = value;
@@ -1131,6 +1381,7 @@ bool MenuUiGetRect(int* x, int* y, int* w, int* h, int* mode) {
 }
 
 void MenuUiFrame(MenuModel& model, MenuState& state) {
+  g_model_ptr = &model;
   if (ImGui::GetCurrentContext() == nullptr) return;
   NormalizeState(model, state);
   const int current_tab = state.tab.empty() ? 0 : state.tab[static_cast<size_t>(state.page)];

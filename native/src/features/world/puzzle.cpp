@@ -35,6 +35,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <unordered_set>
@@ -909,7 +910,22 @@ void Tick(uint64_t now_ms) {
   TickAt(now_ms);
 }
 
-const Module kModule{Register, Init, Tick, Owns, SetValue, nullptr, Action, Reason};
+// 菜单对 ID 类控件用输入框（文本下发）：解析成数字后走同一套 SetValue
+bool SetText(const char* id, const char* text, std::string* error) {
+  if (id == nullptr || text == nullptr) return false;
+  if (std::strcmp(id, "world.puzzleId") != 0 && std::strcmp(id, "world.puzzleWorldmapId") != 0) {
+    return false;
+  }
+  char* end = nullptr;
+  const unsigned long long v = std::strtoull(text, &end, 10);
+  if (end == text) {
+    if (error != nullptr) *error = "ID 必须是十进制数字";
+    return false;
+  }
+  return SetValue(id, static_cast<double>(v), error);
+}
+
+const Module kModule{Register, Init, Tick, Owns, SetValue, SetText, Action, Reason};
 
 }  // namespace
 

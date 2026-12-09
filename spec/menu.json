@@ -1714,6 +1714,22 @@
          "sourceRef": "src/menu_draw.inl:246"
         }
        ]
+      },
+      {
+       "id": "config",
+       "label": "配置",
+       "controls": [
+        {
+         "id": "ui.config.save",
+         "type": "button",
+         "label": "保存配置"
+        },
+        {
+         "id": "ui.config.load",
+         "type": "button",
+         "label": "读取配置"
+        }
+       ]
       }
      ]
     }

@@ -29,7 +29,7 @@ public class MainActivity extends Activity implements OverlayService.StateListen
 
     private TextView status;
     private Button openBtn;
-    private Button closeBtn;
+    private Button permBtn;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -81,7 +81,7 @@ public class MainActivity extends Activity implements OverlayService.StateListen
         root.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("M1 悬浮窗骨架 · 所有功能控件暂未实现");
+        sub.setText("LSPosed 模块 · 悬浮窗控制");
         sub.setTextColor(Color.parseColor("#8A93A5"));
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         sub.setPadding(0, dp(4), 0, dp(16));
@@ -95,7 +95,6 @@ public class MainActivity extends Activity implements OverlayService.StateListen
         root.addView(status);
 
         openBtn = new Button(this);
-        openBtn.setText("打开悬浮窗");
         openBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -103,40 +102,30 @@ public class MainActivity extends Activity implements OverlayService.StateListen
                     requestOverlayPermission();
                     return;
                 }
-                // 只显示悬浮小球（收起态）；点小球才展开菜单
-                OverlayService.collapseToBall(MainActivity.this);
+                if (OverlayService.getState() != OverlayService.STATE_STOPPED) {
+                    OverlayService.shutdown(MainActivity.this);
+                } else {
+                    OverlayService.collapseToBall(MainActivity.this);
+                }
                 refresh();
             }
         });
         root.addView(openBtn);
 
-        closeBtn = new Button(this);
-        closeBtn.setText("关闭悬浮窗（退出服务）");
-        closeBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                OverlayService.shutdown(MainActivity.this);
-                refresh();
-            }
-        });
-        root.addView(closeBtn);
-
-        Button perm = new Button(this);
-        perm.setText("授权悬浮窗（SYSTEM_ALERT_WINDOW）");
-        perm.setOnClickListener(new View.OnClickListener() {
+        permBtn = new Button(this);
+        permBtn.setText("授权悬浮窗");
+        permBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 requestOverlayPermission();
             }
         });
-        root.addView(perm);
+        root.addView(permBtn);
 
         TextView help = new TextView(this);
-        help.setText("怎么用（无需游戏）：\n"
-                + "1. 授权悬浮窗 → 打开悬浮窗；悬浮窗可拖动标题栏、右下角缩放；\n"
-                + "2. 悬浮窗右上 × = 收起成悬浮小球，点小球重新展开；\n"
-                + "3. 悬浮窗只在手动点「打开悬浮窗」或点小球时展开，打开游戏/App 不会自动弹出。\n\n"
-                + "LSPosed 注入验证：作用域勾选 3 个包，启动游戏后 logcat -s Kibo 看 [Kibo] injected。");
+        help.setText("· 打开后只显示悬浮小球，点小球展开菜单\n"
+                + "· 菜单右上 × 收起成小球；可拖标题栏移动\n"
+                + "· 不会随游戏启动自动弹出");
         help.setTextColor(Color.parseColor("#8A93A5"));
         help.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         help.setPadding(0, dp(20), 0, dp(24));
@@ -165,19 +154,10 @@ public class MainActivity extends Activity implements OverlayService.StateListen
         sb.append("悬浮窗权限：").append(perm ? "已授权" : "未授权").append('\n');
         sb.append("悬浮窗状态：").append(stateName(state)).append('\n');
         sb.append("游戏进程 IPC：").append(KiboSocketClient.statusText()).append('\n');
-        if (NativeBridge.isLoaded()) {
-            String font = "?";
-            try {
-                font = NativeBridge.nativeFontInfo();
-            } catch (Throwable ignored) {
-            }
-            sb.append("字体：").append(font);
-        } else {
-            sb.append("字体：尚未初始化（先打开一次悬浮窗）");
-        }
         status.setText(sb.toString());
-        openBtn.setEnabled(state != OverlayService.STATE_MENU);
-        closeBtn.setEnabled(state != OverlayService.STATE_STOPPED);
+        final boolean running = state != OverlayService.STATE_STOPPED;
+        openBtn.setText(running ? "关闭悬浮窗" : "打开悬浮窗");
+        if (permBtn != null) permBtn.setVisibility(perm ? View.GONE : View.VISIBLE);
     }
 
     private static String stateName(int state) {

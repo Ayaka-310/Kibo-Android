@@ -520,11 +520,9 @@ std::atomic<int> g_bind_gen{-1};
 bool EnsureBindings() {
   // 事件驱动重试：只有"镜像列表代数"变化（HybridCLR 业务程序集加载完成/热更）才重新绑定。
   // 按时间轮询没意义：AOT 阶段查不到业务类，等多久都一样，必须等程序集真正到位。
-  if (!g_bound) {
-    const int gen = kibo::api::ImageGeneration();
-    if (gen == g_bind_gen.load()) return false;
-    g_bind_gen.store(gen);
-  }
+  // 每次调用都尝试绑定（失败只多几次名字解析，开销可忽略）；
+  // 业务程序集一就绪就能绑上，不会卡在菜单未接入。
+
   if (g_bound) return true;
   if (!api::Ready()) return false;
   if (!OnGameThread()) return false;
