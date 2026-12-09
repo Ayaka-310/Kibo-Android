@@ -4,7 +4,7 @@
 
 **移植与实现**：deepseek-v4.1-Flash（AI 协作开发，Human-in-the-loop）
 
-- 运行方式：**LSPosed 模块**（免 root 注入游戏进程）+ 独立悬浮窗进程（ImGui 菜单）
+- 运行方式：**LSPosed 模块**（注入游戏进程）+ 独立悬浮窗进程（ImGui 菜单）
 - 适配：arm64-v8a / Android 14–15 / 游戏 1.0.1
 - 状态：功能移植中，见 [docs/STATUS](docs/) 与 [docs/bug-audit.md](docs/bug-audit.md)
 
