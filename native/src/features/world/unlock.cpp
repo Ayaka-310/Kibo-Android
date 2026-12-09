@@ -32,6 +32,7 @@
 #include "features/world/unlock_allheroes.hpp"
 #include "features/world/unlock_hero_stats.hpp"
 #include "features/world/unlock_heroes.hpp"
+#include "features/world/unlock_pet.hpp"
 #include "features/world/unlock_dorm.hpp"
 #include "features/world/unlock_skin.hpp"
 #include "features/world/unlock_wardrobe.hpp"
@@ -51,6 +52,7 @@ const char* const kRefreshId = "world.refreshHeroes";
 const char* const kAllHeroesId = "world.unlockAllHeroes";
 const char* const kHeroSkinsId = "world.unlockHeroSkins";
 const char* const kDormSkinsId = "world.unlockDormSkins";
+const char* const kPetSkinsId = "world.unlockPetSkins";
 
 struct Control {
   const char* id;
@@ -87,6 +89,7 @@ bool IsRestore(const char* id) { return id != nullptr && std::strcmp(id, kRestor
 bool IsClearSkins(const char* id) { return id != nullptr && std::strcmp(id, kClearSkinsId) == 0; }
 bool IsHeroSkins(const char* id) { return id != nullptr && std::strcmp(id, kHeroSkinsId) == 0; }
 bool IsDormSkins(const char* id) { return id != nullptr && std::strcmp(id, kDormSkinsId) == 0; }
+bool IsPetSkins(const char* id) { return id != nullptr && std::strcmp(id, kPetSkinsId) == 0; }
 bool IsMaxLevel(const char* id) { return id != nullptr && std::strcmp(id, kMaxLevelId) == 0; }
 bool IsMaxTuning(const char* id) { return id != nullptr && std::strcmp(id, kMaxTuningId) == 0; }
 bool IsRefresh(const char* id) { return id != nullptr && std::strcmp(id, kRefreshId) == 0; }
@@ -126,6 +129,11 @@ bool HeroSkinsAvailable() {
 bool DormSkinsAvailable() {
   unlock_dorm::EnsureBindings();
   return unlock_dorm::Ready();
+}
+
+bool PetSkinsAvailable() {
+  unlock_pet::EnsureBindings();
+  return unlock_pet::Available();
 }
 
 bool HeroStatsAvailable() {
@@ -185,6 +193,13 @@ bool SetValue(const char* id, double value, std::string* error) {
     }
     return unlock_heroes::SetMaxTuning(value != 0.0, error);
   }
+  if (IsPetSkins(id)) {
+    if (!unlock_pet::EnsureBindings()) {
+      if (error != nullptr) *error = unlock_pet::Reason();
+      return false;
+    }
+    return unlock_pet::SetEnabled(value != 0.0, error);
+  }
   if (IsDormSkins(id)) {
     if (!unlock_dorm::EnsureBindings()) {
       if (error != nullptr) *error = unlock_dorm::Reason();
@@ -227,7 +242,7 @@ bool SetValue(const char* id, double value, std::string* error) {
 
 bool SetText(const char* id, const char* text, std::string* error) {
   (void)text;
-  if (IsWardrobe(id) || IsRestore(id) || IsClearSkins(id) || IsHeroSkins(id) || IsDormSkins(id) ||
+  if (IsWardrobe(id) || IsRestore(id) || IsClearSkins(id) || IsHeroSkins(id) || IsDormSkins(id) || IsPetSkins(id) ||
       IsMaxLevel(id) || IsMaxTuning(id) || IsRefresh(id) || IsAllHeroes(id) ||
       HeroStatIndex(id) >= 0) {
     if (error != nullptr) *error = "该控件不接受文本";
@@ -276,7 +291,7 @@ bool Action(const char* id, std::string* error) {
     }
     return unlock_hero_stats::RefreshNow(error);
   }
-  if (IsDormSkins(id)) {
+  if (IsDormSkins(id) || IsPetSkins(id)) {
     if (error != nullptr) *error = "该控件是开关，请用 set 触发";
     return false;
   }
@@ -302,6 +317,10 @@ const char* Reason(const char* id) {
   if (IsMaxLevel(id) || IsMaxTuning(id)) {
     const char* why = unlock_heroes::Reason();
     return (why != nullptr && *why != 0) ? why : "";
+  }
+  if (IsPetSkins(id)) {
+    unlock_pet::EnsureBindings();
+    return unlock_pet::Reason();
   }
   if (IsDormSkins(id)) {
     unlock_dorm::EnsureBindings();
@@ -336,6 +355,7 @@ void Register() {
   // P5.1 已接真实实现：绑定就绪即可用；真正安装 SendMsg/HasHeroClothing hook 在开启时做。
   RegFeature(kHeroSkinsId, &HeroSkinsAvailable);
   RegFeature(kDormSkinsId, &DormSkinsAvailable);
+  RegFeature(kPetSkinsId, &PetSkinsAvailable);
   // P1 已接真实实现：可用性由绑定是否全部解析决定（缺一个就不可用 + Reason 说明）。
   RegFeature(kWardrobeId, &WardrobeAvailable);
   RegFeature(kRestoreId, &WardrobeAvailable);
@@ -364,6 +384,7 @@ void Tick(uint64_t now_ms) {
   // P5.1：游戏线程惰性解析皮肤绑定（detour 之外的绑定重试都挂在这里）。
   unlock_skin::Tick(now_ms);
   unlock_dorm::Tick(now_ms);
+  unlock_pet::Tick(now_ms);
   // P4：游戏线程上惰性解析一次绑定，菜单"已接入"不必等用户先点一次。
   unlock_hero_stats::EnsureBindings();
   unlock_hero_stats::EnsureRefreshBindings();
