@@ -57,6 +57,7 @@ final class KiboSocketClient {
     private static final int MAX_BATCH = 32;
 
     private static volatile boolean sConnected = false;
+    private static volatile int sPid = -1;
     private static volatile String sDetail = "未连接";
     private static volatile boolean sNamesReady = false;
     private static volatile String[] sAvailable = new String[0];
@@ -64,6 +65,10 @@ final class KiboSocketClient {
 
     public static boolean isConnected() {
         return sConnected;
+    }
+
+    public static int pid() {
+        return sPid;
     }
 
     /** 给悬浮窗/Activity 显示用的一行状态。 */
@@ -300,6 +305,9 @@ final class KiboSocketClient {
         }
         final String pkg = o.optString("pkg", "");
         final int pid = o.optInt("pid", -1);
+        if (pid > 0) {
+            sPid = pid;
+        }
         final String base = o.optString("il2cppBase", "");
         final int hooks = o.optInt("hooks", -1);
         final boolean names = o.optBoolean("names", false);

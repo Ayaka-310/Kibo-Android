@@ -473,13 +473,13 @@ void AutoSkipTick(uint64_t now) {
   void* fn_playing = kPlaying.Get();
   void* fn_can = kCanSkip.Get();
   void* fn_skip = kSkip.Get();
-  if (!Call<bool>(fn_playing, mgr)) {
-    g.auto_skip_wait_logged = false;
-    return;
-  }
   if (fn_force == nullptr || fn_playing == nullptr || fn_can == nullptr || fn_skip == nullptr) {
     LogOnce("story.autoskip.bind", "[Kibo] story: 自动跳过方法缺失 force=%p playing=%p can=%p skip=%p",
             fn_force, fn_playing, fn_can, fn_skip);
+    return;
+  }
+  if (!Call<bool>(fn_playing, mgr)) {
+    g.auto_skip_wait_logged = false;
     return;
   }
   CallStatic<void>(fn_force, true);

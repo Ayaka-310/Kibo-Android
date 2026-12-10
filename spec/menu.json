@@ -41,8 +41,8 @@
          "type": "int",
          "label": "攻击段数",
          "default": 3,
-         "min": 2.0,
-         "max": 1024.0,
+         "min": 2,
+         "max": 1024,
          "step": 1,
          "unit": "段",
          "sourceRef": "src/menu_draw.inl:317"
@@ -118,8 +118,8 @@
          "type": "slider",
          "label": "作用范围",
          "default": 25,
-         "min": 5.0,
-         "max": 150.0,
+         "min": 5,
+         "max": 150,
          "step": 1,
          "unit": "m",
          "sourceRef": "src/menu_draw.inl:327"
@@ -191,8 +191,8 @@
          "type": "slider",
          "label": "移动速度",
          "default": 15,
-         "min": 5.0,
-         "max": 60.0,
+         "min": 5,
+         "max": 60,
          "step": 0.1,
          "unit": "m/s",
          "sourceRef": "src/menu_draw.inl:352"
@@ -215,8 +215,8 @@
          "type": "slider",
          "label": "倍率",
          "default": 3,
-         "min": 1.0,
-         "max": 10.0,
+         "min": 1,
+         "max": 10,
          "step": 0.1,
          "unit": "x",
          "sourceRef": "src/menu_draw.inl:353"
@@ -289,8 +289,8 @@
          "type": "slider",
          "label": "ESP 最大显示距离",
          "default": 200,
-         "min": 30.0,
-         "max": 500.0,
+         "min": 30,
+         "max": 500,
          "step": 0.1,
          "unit": "m",
          "sourceRef": "src/menu_draw.inl:364"
@@ -403,8 +403,8 @@
          "type": "slider",
          "label": "FOV 角度",
          "default": 80,
-         "min": 40.0,
-         "max": 120.0,
+         "min": 40,
+         "max": 120,
          "step": 0.1,
          "sourceRef": "src/menu_draw.inl:372"
         },
@@ -770,8 +770,8 @@
          "type": "slider",
          "label": "倍率",
          "default": 3,
-         "min": 1.0,
-         "max": 10.0,
+         "min": 1,
+         "max": 10,
          "step": 0.1,
          "unit": "x",
          "sourceRef": "src/menu_draw.inl:477"
@@ -1114,7 +1114,7 @@
          "label": "倍率",
          "default": 1.5,
          "min": 0.1,
-         "max": 5.0,
+         "max": 5,
          "step": 0.1,
          "unit": "x",
          "sourceRef": "src/menu_draw.inl:658"
@@ -1304,9 +1304,9 @@
          "id": "exploration.stepDelay",
          "type": "slider",
          "label": "每站间隔（防风控）",
-         "default": 2.0,
+         "default": 2,
          "min": 0.8,
-         "max": 6.0,
+         "max": 6,
          "step": 0.05,
          "unit": "s",
          "sourceRef": "src/menu_draw.inl:744"
@@ -1371,8 +1371,8 @@
          "type": "slider",
          "label": "拾取范围",
          "default": 10,
-         "min": 3.0,
-         "max": 70.0,
+         "min": 3,
+         "max": 70,
          "step": 1,
          "unit": "m",
          "sourceRef": "src/menu_draw.inl:752"
@@ -1538,8 +1538,8 @@
          "type": "slider",
          "label": "检测范围",
          "default": 40,
-         "min": 10.0,
-         "max": 120.0,
+         "min": 10,
+         "max": 120,
          "step": 1,
          "unit": "m",
          "sourceRef": "src/menu_draw.inl:772"
@@ -1550,7 +1550,7 @@
          "label": "结算延时（防风控）",
          "default": 1.8,
          "min": 0.3,
-         "max": 5.0,
+         "max": 5,
          "step": 0.1,
          "unit": "s",
          "sourceRef": "src/menu_draw.inl:772"
@@ -1721,6 +1721,23 @@
          "label": "剧情专注",
          "default": false,
          "sourceRef": "src/menu_draw.inl:246"
+        }
+       ]
+      },
+      {
+       "id": "ui",
+       "label": "界面",
+       "controls": [
+        {
+         "id": "app.uiScale",
+         "type": "slider",
+         "label": "界面缩放",
+         "default": 1,
+         "min": 0.8,
+         "max": 1.5,
+         "step": 0.05,
+         "unit": "x",
+         "sourceRef": "src/menu_draw.inl:855"
         }
        ]
       },

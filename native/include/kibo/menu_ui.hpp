@@ -52,6 +52,7 @@ void MenuUiApplyText(const char* id, const char* text);
 // 配置保存/读取（文本行格式；读取后会通过 change 队列把状态下发给游戏）
 bool MenuUiSaveConfig(const char* path);
 bool MenuUiLoadConfig(const char* path);
+void MenuUiReapplyAll();  // 重连后把已开的开关/数值重新下发
 void MenuUiSetAvailableCsv(const char* csv);
 
 // 控件变更回调：type 0=toggle 1=数值 2=文本；text 仅 type=2 时有效。

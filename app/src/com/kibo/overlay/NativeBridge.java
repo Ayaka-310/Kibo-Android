@@ -69,6 +69,8 @@ public final class NativeBridge {
     public static native boolean nativeSaveConfig(String path);
     public static native boolean nativeLoadConfig(String path);
 
+    public static native void nativeReapplyAll();
+
     public static native String nativePollTextRequest();
     public static native void nativeApplyText(String id, String text);
 

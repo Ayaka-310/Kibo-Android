@@ -734,6 +734,16 @@ public class OverlayService extends Service {
         ipcClient.start(this, new KiboSocketClient.Listener() {
             @Override
             public void onState(boolean connected, String detail) {
+                if (connected) {
+                    final int pid = KiboSocketClient.pid();
+                    if (pid > 0 && pid != lastGamePid) {
+                        final boolean first = (lastGamePid == -1);
+                        lastGamePid = pid;
+                        if (!first) {
+                            pendingReapply = true;
+                        }
+                    }
+                }
                 updateIpcStatus(connected, detail);
             }
 
@@ -880,7 +890,21 @@ public class OverlayService extends Service {
     }
 
     /** 游戏进程上报 names/features 变化（IPC 线程回调）→ 切主线程转给 native 菜单。 */
+    private int lastGamePid = -1;
+    private boolean pendingReapply = false;
+
     private void updateAvailable(final boolean namesReady, final String[] available) {
+        if (namesReady && pendingReapply && available != null && available.length > 0) {
+            pendingReapply = false;
+            if (NativeBridge.isLoaded()) {
+                try {
+                    NativeBridge.nativeReapplyAll();
+                    Log.i(TAG, "[overlay] 游戏重连：已重放所有开关/数值");
+                } catch (Throwable t) {
+                    Log.w(TAG, "[overlay] nativeReapplyAll failed: " + t);
+                }
+            }
+        }
         final String csv = joinIds(available);
         main.post(new Runnable() {
             @Override

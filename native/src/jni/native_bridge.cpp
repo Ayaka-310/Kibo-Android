@@ -280,6 +280,10 @@ JNIEXPORT jboolean JNICALL Java_com_kibo_overlay_NativeBridge_nativeSaveConfig(J
   return kibo::MenuUiSaveConfig(p.c_str()) ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT void JNICALL Java_com_kibo_overlay_NativeBridge_nativeReapplyAll(JNIEnv*, jclass) {
+  kibo::MenuUiReapplyAll();
+}
+
 JNIEXPORT jboolean JNICALL Java_com_kibo_overlay_NativeBridge_nativeLoadConfig(JNIEnv* env, jclass,
                                                                               jstring path) {
   const std::string p = JStr(env, path);

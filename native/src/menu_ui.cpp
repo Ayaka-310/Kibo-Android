@@ -28,7 +28,7 @@ namespace {
 
 // ---------------------------------------------------------------- 常量与颜色
 constexpr float kMinScale = 0.8f;
-constexpr float kMaxScale = 1.6f;
+constexpr float kMaxScale = 1.5f;
 constexpr float kBaseWidth = 860.0f;  // scale=1 时的悬浮窗尺寸
 constexpr float kBaseHeight = 580.0f;
 constexpr float kTitleHeight = 46.0f;
@@ -107,7 +107,8 @@ std::map<std::string, double> g_num_state;
 // 文本类控件的当前值 + 待处理的原生输入请求（"id\ncurrent"）
 std::map<std::string, std::string> g_text_state;
 std::string g_text_req;
-MenuModel* g_model_ptr = nullptr;  // 当前菜单模型（MenuUiFrame 每帧更新），供文本回填用
+MenuModel* g_model_ptr = nullptr;
+MenuState* g_state_ptr = nullptr;  // 当前菜单模型（MenuUiFrame 每帧更新），供文本回填用
 std::map<std::string, int> g_combo_state;
 // 动态下拉选项（来自游戏进程：宿舍换装等）：id -> [(value,label)]
 std::map<std::string, std::vector<std::pair<std::string, std::string>>> g_combo_dynamic;
@@ -164,8 +165,9 @@ ImU32 U32(int r, int g, int b, int a = 255) { return IM_COL32(r, g, b, a); }
 void ComputeMenuRect(float scale, float* px, float* py, int screen_w, int screen_h, int* out_x,
                      int* out_y, int* out_w, int* out_h) {
   const float margin = 12.0f;
-  float w = kBaseWidth * scale;
-  float h = kBaseHeight * scale;
+  (void)scale;  // 窗口固定 = 最大缩放尺寸，缩放只改内容
+  float w = kBaseWidth * kMaxScale;
+  float h = kBaseHeight * kMaxScale;
   if (screen_w > 1 && screen_h > 1) {
     w = std::min(w, std::max(200.0f, static_cast<float>(screen_w) - margin * 2.0f));
     h = std::min(h, std::max(120.0f, static_cast<float>(screen_h) - margin * 2.0f));
@@ -393,7 +395,7 @@ void AddChineseFont(const char* font_path) {
       "只实层改暂现禁"
       "折叠展开关闭隐藏小球退出设置关于界面性能当前版本页内标签基础进阶"
       "丁为令入占回在块型容寸就尺张态悬成找拉持据接支效是析染浮渲滑状相瞄窗端绑绪缺落蓝行要认输造释钮需项飞首默"
-      "倒农列呼序总按排热田菜表计配没续";
+      "倒农列呼序总按排热田菜表计配没续值";
   if (g_font_model != nullptr) CollectMenuText(*g_font_model, &text);
 
   ImFontGlyphRangesBuilder builder;
@@ -784,9 +786,11 @@ double StepForControl(const Control& c) {
   return 1.0;
 }
 
-// 数值控件统一改成：左 [-] + 只读滑条 + 右 [+]，滑条不可拖
+// 数值控件：左 [-] + 可拖滑条 + 右 [+]。app.uiScale 直接改菜单缩放。
 void DrawStepper(const Control& c, float scale) {
-  double& d = NumberStateOf(c);
+  const bool is_ui_scale = (c.id == "app.uiScale");
+  double d = is_ui_scale ? (g_state_ptr != nullptr ? static_cast<double>(g_state_ptr->scale) : 1.0)
+                         : NumberStateOf(c);
   const double step = StepForControl(c);
   const double mn = c.has_range ? c.min_v : 0.0;
   const double mx = c.has_range ? c.max_v : (c.type == "int" ? 100.0 : 1.0);
@@ -805,14 +809,13 @@ void DrawStepper(const Control& c, float scale) {
     int v = static_cast<int>(std::lround(d));
     const int imn = static_cast<int>(std::lround(mn));
     const int imx = static_cast<int>(std::lround(hi));
-    ImGui::BeginDisabled();
-    ImGui::SliderInt("##value", &v, imn, imx, fmt);
-    ImGui::EndDisabled();
+    if (ImGui::SliderInt("##value", &v, imn, imx, fmt)) { d = v; changed = true; }
   } else {
     float v = static_cast<float>(d);
-    ImGui::BeginDisabled();
-    ImGui::SliderFloat("##value", &v, static_cast<float>(mn), static_cast<float>(hi), fmt);
-    ImGui::EndDisabled();
+    if (ImGui::SliderFloat("##value", &v, static_cast<float>(mn), static_cast<float>(hi), fmt)) {
+      d = v;
+      changed = true;
+    }
   }
   ImGui::SameLine();
   if (ImGui::Button("+", ImVec2(btn, 0.0f))) {
@@ -820,7 +823,16 @@ void DrawStepper(const Control& c, float scale) {
     if (d > hi) d = hi;
     changed = true;
   }
-  if (changed) EmitChange(c, 1, d, nullptr);
+  if (changed) {
+    if (is_ui_scale) {
+      const float sc = ClampF(static_cast<float>(d), kMinScale, kMaxScale);
+      if (g_state_ptr != nullptr) { g_state_ptr->scale = sc; g_state_ptr->dirty = true; }
+      g_state_scale = sc;
+    } else {
+      NumberStateOf(c) = d;
+      EmitChange(c, 1, d, nullptr);
+    }
+  }
 }
 
 void DrawControlWidget(const Control& c, float scale) {
@@ -1081,7 +1093,7 @@ void DrawFooter(MenuState& state, float scale, float w, float h) {
     dl->AddText(ImVec2(p.x + 14.0f * scale, ty), ImGui::GetColorU32(kTextDim), font_line);
   }
 
-  const char* right = "拖动标题栏移动 ・ 右下角缩放";
+  const char* right = "拖动标题栏移动";
   const float rw = ImGui::CalcTextSize(right).x;
   if (w > rw + 300.0f * scale) {
     dl->AddText(ImVec2(p.x + w - rw - 26.0f * scale, ty), ImGui::GetColorU32(kTextDim), right);
@@ -1227,30 +1239,34 @@ bool MenuUiLoadConfig(const char* path) {
     ++n;
   }
   std::fclose(f);
-  // 把读到的状态下发给游戏（渲染线程只入队，由 Java 侧 pollChange 发送）
-  if (g_model_ptr != nullptr) {
-    for (const Page& page : g_model_ptr->pages) {
-      for (const Tab& tab : page.tabs) {
-        for (const Section& sec : tab.sections) {
-          for (const Control& c : sec.controls) {
-            if (c.type == "toggle") {
-              auto it = g_toggle_state.find(c.id);
-              if (it != g_toggle_state.end()) EmitChange(c, 0, it->second ? 1.0 : 0.0, nullptr);
-            } else if (c.type == "int" || c.type == "slider" || c.type == "float" ||
-                       c.type == "double") {
-              auto it = g_num_state.find(c.id);
-              if (it != g_num_state.end()) EmitChange(c, 1, it->second, nullptr);
-            } else if (c.type == "text" || c.type == "input") {
-              auto it = g_text_state.find(c.id);
-              if (it != g_text_state.end()) EmitChange(c, 2, 0.0, it->second.c_str());
-            }
+  LOGI("[Kibo/menu] 配置已读取：%s（%d 项）", path, n);
+  MenuUiReapplyAll();
+  return true;
+}
+
+void MenuUiReapplyAll() {
+  if (g_model_ptr == nullptr) return;
+  int sent = 0;
+  for (const Page& page : g_model_ptr->pages) {
+    for (const Tab& tab : page.tabs) {
+      for (const Section& sec : tab.sections) {
+        for (const Control& c : sec.controls) {
+          if (c.type == "toggle") {
+            auto it = g_toggle_state.find(c.id);
+            if (it != g_toggle_state.end()) { EmitChange(c, 0, it->second ? 1.0 : 0.0, nullptr); ++sent; }
+          } else if (c.type == "int" || c.type == "slider" || c.type == "float" ||
+                     c.type == "double") {
+            auto it = g_num_state.find(c.id);
+            if (it != g_num_state.end()) { EmitChange(c, 1, it->second, nullptr); ++sent; }
+          } else if (c.type == "text" || c.type == "input") {
+            auto it = g_text_state.find(c.id);
+            if (it != g_text_state.end()) { EmitChange(c, 2, 0.0, it->second.c_str()); ++sent; }
           }
         }
       }
     }
   }
-  LOGI("[Kibo/menu] 配置已读取：%s（%d 项，已下发游戏）", path, n);
-  return true;
+  LOGI("[Kibo/menu] 已重放 %d 项开关/数值到游戏", sent);
 }
 
 void MenuUiSetComboOptions(const char* id, const char* csv) {
@@ -1382,6 +1398,7 @@ bool MenuUiGetRect(int* x, int* y, int* w, int* h, int* mode) {
 
 void MenuUiFrame(MenuModel& model, MenuState& state) {
   g_model_ptr = &model;
+  g_state_ptr = &state;
   if (ImGui::GetCurrentContext() == nullptr) return;
   NormalizeState(model, state);
   const int current_tab = state.tab.empty() ? 0 : state.tab[static_cast<size_t>(state.page)];
