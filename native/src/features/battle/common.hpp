@@ -186,6 +186,8 @@ struct CatchApi {
 
 struct EnergyApi {
   void* get = nullptr;         // AliveProperty::GetBattlePropertyCurrentValue(3)
+  void* setsp = nullptr;       // AliveProperty::SetSp(float,bool)
+  void* get_maxsp = nullptr;   // AliveProperty::get_maxSp()（读上限用，可选）
   uintptr_t off_sp = 0;        // AliveProperty::m_sp
   bool ok = false;
 };

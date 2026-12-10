@@ -841,7 +841,7 @@ void SendMsgDetour(void* packet, int32_t channel, const void* method) {
     if (!OnGameThread()) return;
     // 注意：这里不再要求 hero 开关打开 —— SendMsg 是 hero/pet 共用的唯一 hook，
     // 未接管 hero 包时交给注册的其它皮肤模块（unlock_pet）判断。
-    if (!g_bound || !g_hook_send.MatchesMethod(method)) return;
+    if (!g_bound) return;  // 热更/解释器调用时 MethodInfo 指针不同，不能再按 MatchesMethod 过滤
     if (g_enabled.load(std::memory_order_acquire)) handled = HandleOutgoing(packet);
     if (!handled) handled = DispatchPacketHandlers(packet);
     if (handled) g_send_hits.fetch_add(1, std::memory_order_relaxed);

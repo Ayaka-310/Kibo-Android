@@ -652,6 +652,9 @@ void RunQueueDirect(int budget) {
   }
 }
 
+std::atomic<kibo::lua::LuaTickFn> g_lua_tick_cb{nullptr};
+std::atomic<void*> g_lua_tick_user{nullptr};
+
 void TickDetour(void* self, const void* method) {
   TickFn orig = reinterpret_cast<TickFn>(g_tick_orig.load(std::memory_order_acquire));
   if (orig != nullptr) orig(self, method);
@@ -660,6 +663,8 @@ void TickDetour(void* self, const void* method) {
   if (DirectMode()) {
     RunQueueDirect(2);
     catalog::OnLuaThreadTick(nullptr);
+    auto cb = g_lua_tick_cb.load(std::memory_order_acquire);
+    if (cb != nullptr) cb(g_lua_tick_user.load(std::memory_order_acquire));
   }
 }
 
@@ -690,6 +695,11 @@ bool InstallTickHook() {
 }  // namespace
 
 // 渲染线程只负责"准备好通道/装 tick hook"，绝不在这里执行 Lua
+void SetLuaTickCallback(LuaTickFn fn, void* user) {
+  g_lua_tick_user.store(user, std::memory_order_release);
+  g_lua_tick_cb.store(fn, std::memory_order_release);
+}
+
 void TickDirect() {
   if (!DirectMode()) { TryEnableDirect(); return; }
   if (!g_tick_installed.load()) InstallTickHook();

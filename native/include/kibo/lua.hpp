@@ -30,6 +30,9 @@ bool Ready();
 // 直接通道：游戏内部不调用导出符号时，改写 LuaManager.DoString（游戏帧线程调用 TickDirect）
 bool DirectMode();
 void TickDirect();   // 游戏帧线程：执行排队的 Lua（最多 4 条/帧）
+// Lua 主线程（LuaManager.Tick）每帧回调：在这个上下文里调 LuaManager.DoString 才安全。
+using LuaTickFn = void (*)(void*);
+void SetLuaTickCallback(LuaTickFn fn, void* user);
 void CatalogTick();  // 游戏帧线程：驱动 lua_catalog（加载/apply/schedule）
 
 // 诊断串：路径 / Lua 版本 / hook 目标 / 命中数 / armed / 主 state。
