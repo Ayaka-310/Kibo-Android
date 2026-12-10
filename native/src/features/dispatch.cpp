@@ -57,7 +57,7 @@ const char* const kAvailableIds[] = {
       "pickup.enabled", "pickup.items", "pickup.range", "pickup.interval", "pickup.maxSends",
       "world.puzzleSolve", "world.puzzleList", "world.puzzleCancel", "world.autoPuzzle",
       "aura.enabled", "aura.interval", "aura.killColorful", "aura.killFlash",
-      "aura.maxTargets", "aura.radius", "groundTeleport", "pickup.books",
+      "aura.maxTargets", "aura.radius", "groundTeleport", "world.antiPullBack", "world.autoCloseTip", "pickup.books",
       "pickup.breakable", "pickup.chests", "pickup.home", "pickup.oculus",
       "utility.hideDamage", "utility.noCamera", "world.puzzleActivateNearby", "world.puzzleClaimNearby",
       "world.puzzleClaimRewards", "world.puzzleClearAttempts", "world.puzzleDelay", "world.puzzleId",

@@ -37,6 +37,7 @@
 
 #include "features/world/common.hpp"
 #include "kibo/api.hpp"
+#include "kibo/lua.hpp"
 #include "kibo/minhook.hpp"
 
 namespace kibo {
@@ -87,6 +88,8 @@ const char* const kGetMyPlayerNames[] = {
     "Azur.Gameplay.PlayerModule.PositionController::get_MyPlayer", nullptr};
 const char* const kComponentCheckNames[] = {
     "Azur.Gameplay.PlayerModule.MyPlayerPositionComponent::CheckPlayerPos", nullptr};
+const char* const kInfoTipEscNames[] = {"Lens.Gameplay.UI.PageCommonInfoTip::OnEsc", nullptr};
+const char* const kCommonTipEscNames[] = {"Lens.Gameplay.UI.PageCommonTip::OnEsc", nullptr};
 const char* const kOutStuckNames[] = {
     "Azur.Gameplay.PlayerModule.MyPlayerPositionComponent::PlayerToOutStuck", nullptr};
 
@@ -94,6 +97,8 @@ MethodSlot kPositionMgr{kPositionMgrNames, 0};
 MethodSlot kManagerCheck{kManagerCheckNames, 1};
 MethodSlot kGetMyPlayer{kGetMyPlayerNames, 0};
 MethodSlot kComponentCheck{kComponentCheckNames, 1};
+MethodSlot kInfoTipEsc{kInfoTipEscNames, 0};
+MethodSlot kCommonTipEsc{kCommonTipEscNames, 0};
 MethodSlot kOutStuck{kOutStuckNames, 1};
 FieldSlot kManagerController{"Azur.Gameplay.PlayerModule.PositionManager::m_Controller"};
 FieldSlot kComponentCheckField{"Azur.Gameplay.PlayerModule.MyPlayerPositionComponent::m_check"};
@@ -302,6 +307,14 @@ Checks g_checks;
 // 延迟关地图：落地完成后再关（避免与写坐标同帧触发 NavmeshCut 崩溃）
 // 落地后延时关闭大地图：落地瞬间游戏在重建导航网格，立刻关页面会崩（tombstone 证实）。
 std::atomic<uint64_t> g_close_due_ms{0};
+// 防拉回（默认开启）：周期关闭客户端地面自检 CheckPlayerPos(false)
+std::atomic<bool> g_anti_pullback{true};
+std::atomic<uint64_t> g_anti_next{0};
+std::atomic<int> g_anti_logged{0};
+// 自动关闭提示弹窗（PageCommonInfoTip / PageCommonTip，默认开启）
+std::atomic<bool> g_auto_close_tip{true};
+std::atomic<uint64_t> g_tip_next{0};
+std::atomic<unsigned> g_tip_closed{0};
 
 bool AcquireChecks(std::string* error) {
   if (g_checks.owned) return true;
@@ -369,13 +382,101 @@ void CloseMapPage() {
   LogAction("world.map.close", "[Kibo] world: 已请求关闭大地图");
 }
 
+// 防拉回：每 200ms 对 PositionManager / MyPlayerPositionComponent 调 CheckPlayerPos(false)，
+// 阻止客户端地面自检把玩家拉回（PC 同款做法）。
+void AntiPullBackTick(uint64_t now) {
+  if (!g_anti_pullback.load(std::memory_order_relaxed)) return;
+  if (now < g_anti_next.load(std::memory_order_relaxed)) return;
+  g_anti_next.store(now + 200, std::memory_order_relaxed);
+  void* manager_fn = kPositionMgr.Get();
+  void* manager = manager_fn != nullptr ? CallStatic<void*>(manager_fn) : nullptr;
+  if (manager == nullptr) {
+    if (g_anti_logged.fetch_add(1) < 1) {
+      LogOnce("world.anti.nomgr", "[Kibo] world: 防拉回等待位置账本就绪");
+    }
+    return;
+  }
+  Call<void>(kManagerCheck.Get(), manager, false);
+  void* controller = ReadObj(manager, kManagerController);
+  if (controller != nullptr) {
+    void* component = Call<void*>(kGetMyPlayer.Get(), controller);
+    if (component != nullptr) Call<void>(kComponentCheck.Get(), component, false);
+  }
+  if (g_anti_logged.fetch_add(1) < 1) {
+    LogAction("world.antiPullBack", "[Kibo] world: 防拉回已生效（周期 CheckPlayerPos(false)）");
+  }
+}
+
+void OnNetTipClosed(int /*id*/, bool ok, const char* result, void* /*user*/) {
+  if (!ok || result == nullptr || result[0] != '1') return;
+  const unsigned n = g_tip_closed.fetch_add(1) + 1;
+  if (n <= 3 || (n % 20) == 0) {
+    LogAction("world.autoCloseTip", "[Kibo] world: 已自动关闭网络提示（pageNetCommonTip，第 %u 次）",
+              n);
+  }
+}
+
+// 自动关闭提示弹窗：每 500ms 看 pageCommonInfoTip / pageCommonTip 是否开着，开着就 OnEsc。
+void AutoCloseTipTick(uint64_t now) {
+  if (!g_auto_close_tip.load(std::memory_order_relaxed)) return;
+  if (now < g_tip_next.load(std::memory_order_relaxed)) return;
+  g_tip_next.store(now + 500, std::memory_order_relaxed);
+  if (!kGetPage.Ok() || !CanMakeString()) return;
+  struct Pair {
+    const char* name;
+    MethodSlot* esc;
+  };
+  Pair pairs[2] = {{"pageCommonInfoTip", &kInfoTipEsc}, {"pageCommonTip", &kCommonTipEsc}};
+  for (Pair& pr : pairs) {
+    void* esc = pr.esc->Get();
+    if (esc == nullptr) continue;
+    void* name = MakeString(pr.name);
+    if (name == nullptr) continue;
+    void* page = CallStatic<void*>(kGetPage.Get(), name);
+    if (page == nullptr) continue;
+    Call<void>(esc, page);
+    const unsigned n = g_tip_closed.fetch_add(1) + 1;
+    if (n <= 3 || (n % 20) == 0) {
+      LogAction("world.autoCloseTip", "[Kibo] world: 已自动关闭提示弹窗（%s，第 %u 次）",
+                pr.name, n);
+    }
+  }
+  // 网络提示（pageNetCommonTip）是 Lua 页，交给 Lua 线程关（不能在本 Tick 直接 DoString）。
+  if (kibo::lua::Ready()) {
+    static const char kChunk[] =
+        "local ui=rawget(_G,'L_UI');"
+        "if type(ui)=='table' and ui.checkPageOpen and ui:checkPageOpen('pageNetCommonTip') "
+        "then pcall(function() ui:close('pageNetCommonTip') end) return '1' end "
+        "return '0'";
+    kibo::lua::Inject(kChunk, &OnNetTipClosed, nullptr);
+  }
+}
+
 bool Owns(const char* id) {
   return std::strcmp(id, "world.mapTeleportEnabled") == 0 ||
          std::strcmp(id, "world.mapTeleportClose") == 0 ||
-         std::strcmp(id, "world.mapTeleport") == 0;
+         std::strcmp(id, "world.mapTeleport") == 0 ||
+         std::strcmp(id, "world.antiPullBack") == 0 ||
+         std::strcmp(id, "world.autoCloseTip") == 0;
 }
 
 bool SetValue(const char* id, double value, std::string* error) {
+  if (std::strcmp(id, "world.autoCloseTip") == 0) {
+    const bool on = value != 0.0;
+    g_auto_close_tip.store(on);
+    g_tip_next.store(0);
+    g_tip_closed.store(0);
+    LogAction(id, "[Kibo] world: 自动关闭提示弹窗 %s", on ? "开启" : "关闭");
+    return true;
+  }
+  if (std::strcmp(id, "world.antiPullBack") == 0) {
+    const bool on = value != 0.0;
+    g_anti_pullback.store(on);
+    g_anti_next.store(0);
+    g_anti_logged.store(0);
+    LogAction(id, "[Kibo] world: 防拉回 %s", on ? "开启" : "关闭");
+    return true;
+  }
   if (std::strcmp(id, "world.mapTeleportEnabled") == 0) {
     const bool on = value != 0.0;
     if (on) {
@@ -584,6 +685,13 @@ void Register() {
   RegFeature("world.mapTeleportClose", [] { return CoreReady() && kClose.Ok(); });
   // 动作要求 hook 已装（开关打开时装的）。
   RegFeature("world.mapTeleport", [] { return ActionAvailable(); });
+  RegFeature("world.autoCloseTip", [] {
+    return kGetPage.Ok() && (kInfoTipEsc.Ok() || kCommonTipEsc.Ok());
+  });
+  RegFeature("world.antiPullBack", [] {
+    return CoreReady() && kPositionMgr.Ok() && kManagerCheck.Ok() && kGetMyPlayer.Ok() &&
+           kComponentCheck.Ok();
+  });
 }
 
 bool Init(std::string* error) {
@@ -595,6 +703,8 @@ bool Init(std::string* error) {
 }
 
 void Tick(uint64_t now_ms) {
+  AntiPullBackTick(now_ms);
+  AutoCloseTipTick(now_ms);
   // 两段式地面传送的每帧推进（PC world_map.cpp Tick 在 map 模块里跑）。
   GroundTeleportTick(now_ms);
   // PC Tick 的收尾：传送结束（落地 / 3.5s 超时 / 切世界被取消）后恢复检查。

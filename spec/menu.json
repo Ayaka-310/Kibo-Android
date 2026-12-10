@@ -816,6 +816,20 @@
        "label": "地图传送",
        "controls": [
         {
+         "id": "world.antiPullBack",
+         "type": "toggle",
+         "label": "防拉回",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:593"
+        },
+        {
+         "id": "world.autoCloseTip",
+         "type": "toggle",
+         "label": "自动关闭提示",
+         "default": true,
+         "sourceRef": "src/menu_draw.inl:593"
+        },
+        {
          "id": "world.mapTeleportEnabled",
          "type": "toggle",
          "label": "启用地图传送",
