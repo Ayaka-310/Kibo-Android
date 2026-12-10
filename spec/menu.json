@@ -691,22 +691,17 @@
          "sourceRef": "src/menu_draw.inl:459"
         },
         {
+         "id": "story.autoSkipStory",
+         "type": "toggle",
+         "label": "自动跳过剧情",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:459"
+        },
+        {
          "id": "story.storySkip",
          "type": "button",
          "label": "立即跳过",
          "sourceRef": "src/menu_draw.inl:460"
-        },
-        {
-         "id": "story.storyStopSkipAll",
-         "type": "button",
-         "label": "停止连续跳过",
-         "sourceRef": "src/menu_draw.inl:462"
-        },
-        {
-         "id": "story.storySkipAll",
-         "type": "button",
-         "label": "连续跳过全部",
-         "sourceRef": "src/menu_draw.inl:462"
         }
        ]
       },

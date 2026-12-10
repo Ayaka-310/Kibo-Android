@@ -1044,6 +1044,145 @@ bool FileFirstExecVa(const char* path, uintptr_t* out) {
   return false;
 }
 
+// ---------------------------------------------------------------- 文件 ELF 解析（首选）
+// 从 APK 里的 libil2cpp.so 文件直接读 .dynamic/.dynsym/.dynstr，不依赖 /proc/self/mem，
+// 也不受私有 linker namespace 限制；地址 = maps 里的 base + st_value。
+bool FileVaddrToOff(const std::vector<Elf64_Phdr>& ph, uint64_t va, uint64_t* off) {
+  for (const Elf64_Phdr& p : ph) {
+    if (p.p_type != PT_LOAD) continue;
+    if (va >= p.p_vaddr && va < p.p_vaddr + p.p_filesz) {
+      *off = p.p_offset + (va - p.p_vaddr);
+      return true;
+    }
+  }
+  return false;
+}
+
+bool SimpleParseFileElf(const char* path, uintptr_t base, ParsedElf* r) {
+  FILE* f = std::fopen(path, "rb");
+  if (f == nullptr) {
+    r->why = "文件打不开";
+    return false;
+  }
+  Elf64_Ehdr eh{};
+  bool ok = std::fread(&eh, sizeof(eh), 1, f) == 1;
+  if (!ok || std::memcmp(eh.e_ident, ELFMAG, SELFMAG) != 0 || eh.e_phnum == 0 ||
+      eh.e_phnum > 64) {
+    std::fclose(f);
+    r->why = "文件头无效";
+    return false;
+  }
+  std::vector<Elf64_Phdr> ph(eh.e_phnum);
+  ok = std::fseek(f, static_cast<long>(eh.e_phoff), SEEK_SET) == 0 &&
+       std::fread(ph.data(), sizeof(Elf64_Phdr), ph.size(), f) == ph.size();
+  if (!ok) {
+    std::fclose(f);
+    r->why = "程序头读取失败";
+    return false;
+  }
+  const Elf64_Phdr* dynp = nullptr;
+  for (const Elf64_Phdr& p : ph) {
+    if (p.p_type == PT_DYNAMIC) {
+      dynp = &p;
+      break;
+    }
+  }
+  if (dynp == nullptr || dynp->p_filesz < sizeof(Elf64_Dyn)) {
+    std::fclose(f);
+    r->why = "没有 PT_DYNAMIC";
+    return false;
+  }
+  std::vector<Elf64_Dyn> dyn(dynp->p_filesz / sizeof(Elf64_Dyn) + 1);
+  ok = std::fseek(f, static_cast<long>(dynp->p_offset), SEEK_SET) == 0 &&
+       std::fread(dyn.data(), sizeof(Elf64_Dyn), dyn.size(), f) >= 1;
+  if (!ok) {
+    std::fclose(f);
+    r->why = "动态段读取失败";
+    return false;
+  }
+  uint64_t sym_va = 0, str_va = 0, hash_va = 0, gnu_hash_va = 0, strsz = 0;
+  for (const Elf64_Dyn& d : dyn) {
+    if (d.d_tag == DT_NULL) break;
+    const uint64_t v = static_cast<uint64_t>(d.d_un.d_ptr);
+    if (d.d_tag == DT_SYMTAB) sym_va = v;
+    else if (d.d_tag == DT_STRTAB) str_va = v;
+    else if (d.d_tag == DT_HASH) hash_va = v;
+    else if (d.d_tag == DT_GNU_HASH) gnu_hash_va = v;
+    else if (d.d_tag == DT_STRSZ) strsz = v;
+  }
+  if (sym_va == 0 || str_va == 0) {
+    std::fclose(f);
+    r->why = "缺 DT_SYMTAB/DT_STRTAB";
+    return false;
+  }
+  uint64_t sym_off = 0, str_off = 0, hash_off = 0, gnu_off = 0;
+  if (!FileVaddrToOff(ph, sym_va, &sym_off) || !FileVaddrToOff(ph, str_va, &str_off)) {
+    std::fclose(f);
+    r->why = "SYMTAB/STRTAB 不在任何 PT_LOAD 内";
+    return false;
+  }
+  if (hash_va != 0) FileVaddrToOff(ph, hash_va, &hash_off);
+  if (gnu_hash_va != 0) FileVaddrToOff(ph, gnu_hash_va, &gnu_off);
+  uint32_t count = 0;
+  auto rd32 = [&](uint64_t off, uint32_t* out) {
+    return std::fseek(f, static_cast<long>(off), SEEK_SET) == 0 &&
+           std::fread(out, 4, 1, f) == 1;
+  };
+  if (hash_off != 0) {
+    uint32_t nbucket = 0, nchain = 0;
+    if (rd32(hash_off, &nbucket) && rd32(hash_off + 4, &nchain)) count = nchain;
+  } else if (gnu_off != 0) {
+    uint32_t nbuckets = 0, symoffset = 0, bloom_size = 0;
+    if (rd32(gnu_off, &nbuckets) && rd32(gnu_off + 4, &symoffset) &&
+        rd32(gnu_off + 8, &bloom_size) && nbuckets > 0 && nbuckets < 200000 &&
+        bloom_size < 10000) {
+      const uint64_t buckets = gnu_off + 16 + static_cast<uint64_t>(bloom_size) * 8;
+      uint32_t maxb = 0;
+      for (uint32_t b = 0; b < nbuckets; ++b) {
+        uint32_t v = 0;
+        if (!rd32(buckets + b * 4ULL, &v)) break;
+        if (v > maxb) maxb = v;
+      }
+      if (maxb < symoffset) {
+        count = symoffset;
+      } else {
+        count = maxb + 1;  // 保守上限，扫描时按 DT_NULL/空名跳过
+      }
+    }
+  }
+  if (str_va > sym_va) {
+    const uint64_t est = (str_va - sym_va) / sizeof(Elf64_Sym);
+    if (est > count && est < 400000) count = static_cast<uint32_t>(est);
+  }
+  if (count == 0 || count > 400000) {
+    std::fclose(f);
+    r->why = "dynsym 数量不可信";
+    return false;
+  }
+  std::unordered_map<std::string, uintptr_t> syms;
+  for (uint32_t i = 0; i < count; ++i) {
+    Elf64_Sym sym{};
+    if (std::fseek(f, static_cast<long>(sym_off + i * sizeof(Elf64_Sym)), SEEK_SET) != 0 ||
+        std::fread(&sym, sizeof(sym), 1, f) != 1) {
+      break;
+    }
+    if (sym.st_name == 0 || sym.st_shndx == SHN_UNDEF) continue;
+    char name[192] = {0};
+    if (std::fseek(f, static_cast<long>(str_off + sym.st_name), SEEK_SET) != 0) break;
+    if (std::fread(name, 1, sizeof(name) - 1, f) == 0) continue;
+    name[sizeof(name) - 1] = 0;
+    if (std::strstr(name, "il2cpp_") == nullptr) continue;
+    syms.emplace(name, base + static_cast<uintptr_t>(sym.st_value));
+  }
+  std::fclose(f);
+  if (syms.empty()) {
+    r->why = "文件里没有 il2cpp_ 符号";
+    return false;
+  }
+  r->syms = std::move(syms);
+  return true;
+}
+
 bool FastResolve() {
   const std::string path = LibPathFromMaps();
   if (path.empty()) return false;
@@ -1068,14 +1207,18 @@ bool FastResolve() {
   }
   if (base == 0) return false;
   ParsedElf pe;
-  if (!SimpleParseMemElf(base, &pe)) return false;
+  bool from_file = SimpleParseFileElf(path.c_str(), base, &pe);
+  if (!from_file) {
+    LOGW("[names] 文件 ELF 解析失败（%s），回退内存 ELF", pe.why.c_str());
+    if (!SimpleParseMemElf(base, &pe)) return false;
+  }
   g_api.handle = nullptr;
   g_api.total = static_cast<int>(kNumEnts);
   g_api.resolved = FillFromMemory(pe.syms);
   RememberExports(pe.syms);
   g_api.ready = CoreReady();
   if (g_api.ready) {
-    g_mode = "fast-deterministic";
+    g_mode = from_file ? "fast-file" : "fast-deterministic";
     g_mem_base = base;
     LOGI("[names] il2cpp API 就绪（快速解析）：%d/%d base=0x%lx sym=%zu",
          g_api.resolved, g_api.total, static_cast<unsigned long>(base), pe.syms.size());

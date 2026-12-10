@@ -604,7 +604,23 @@ bool ExecDirect(const std::string& chunk, std::string* out) {
   try {
     auto f = reinterpret_cast<void* (*)(void*, const void*)>(fn);
     void* r = f(str, mi);
-    *out = r != nullptr ? "ok" : "ok";
+    // DoString 返回 object[]；把第一个字符串元素取出来（任务传送等需要 Lua 返回值）。
+    std::string text;
+    if (r != nullptr) {
+      void* first = *reinterpret_cast<void**>(reinterpret_cast<char*>(r) + 0x20);
+      if (first != nullptr) {
+        const int32_t len = *reinterpret_cast<int32_t*>(reinterpret_cast<char*>(first) + 0x10);
+        if (len > 0 && len < 4096) {
+          const char16_t* chars =
+              reinterpret_cast<const char16_t*>(reinterpret_cast<char*>(first) + 0x14);
+          for (int32_t i = 0; i < len; ++i) {
+            const char16_t c = chars[i];
+            text.push_back(c < 0x80 ? static_cast<char>(c) : '?');
+          }
+        }
+      }
+    }
+    *out = text.empty() ? "ok" : text;
     return true;
   } catch (...) {
     *out = "托管异常（Lua 错误）";

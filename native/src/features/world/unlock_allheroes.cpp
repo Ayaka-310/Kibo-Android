@@ -1654,6 +1654,8 @@ void* g_lua_call_mi = nullptr;
 void* g_packet_handle = nullptr;
 void* g_synced_handle = nullptr;
 std::atomic<bool> g_glass_injected{false};
+// 启动早期 il2cpp 名字解析可能还没就绪：记住"想开启"，在 Tick 里自动重试。
+
 std::atomic<bool> g_bridge_ready{false};
 thread_local bool g_in_lua_call = false;
 
@@ -1773,6 +1775,61 @@ void OnGlassLuaTick(void* user) {
   if (now < next) return;
   next = now + 200;
   LuaDo("return __ap_constellation.dispatch('tick')");
+}
+void* g_ctrl_hook_target = nullptr;
+kibo::hook::MethodHook g_ctrl_hook;
+void RecreateEntityForGuid(std::uint64_t guid) {
+  if (guid == 0) return;
+  void* world = FindClassFull("Lens.Gameplay.Modules.Azur.AzurWorld");
+  void* get_player = FindMethodSig(world, "get_playerMgr", nullptr, 0, "@ref", true);
+  void* pm = get_player != nullptr ? InvokeBoxed(get_player, nullptr, nullptr) : nullptr;
+  void* mgr_cls = FindClassFull("Azur.Gameplay.PlayerModule.PlayerManager");
+  void* get_adapter = mgr_cls != nullptr ? FindMethodSig(mgr_cls, "get_myPlayerUnitAdapter", nullptr, 0,
+                                                          "@ref", false) : nullptr;
+  void* adapter = (pm != nullptr && get_adapter != nullptr) ? InvokeBoxed(get_adapter, pm, nullptr) : nullptr;
+  void* adapter_cls = FindClassFull("Azur.Gameplay.PlayerModule.PlayerUnitAdapter");
+  const char* p_rec[3] = {"System.UInt64", "System.UInt64", "@ref"};
+  void* recreate = adapter_cls != nullptr
+                       ? FindMethodSig(adapter_cls, "RecreateFormationEntity", p_rec, 3, "System.Void", false)
+                       : nullptr;
+  if (adapter == nullptr || recreate == nullptr) return;
+  std::uint64_t pet = 0;
+  void* args[3] = {&guid, &pet, nullptr};
+  std::string err;
+  if (InvokeVoidOk(recreate, adapter, args, &err)) {
+    LOGI("[Kibo/allhero] 切换后重建实体 guid=%llx", (unsigned long long)guid);
+  } else {
+    LogOnce("allhero.recreate.fail", "[Kibo/allhero] RecreateFormationEntity 失败：%s", err.c_str());
+  }
+}
+void MainControlDetourGlass(void* self, std::uint32_t type, std::uint64_t control, void* cb,
+                            const void* mi) {
+  auto* orig = reinterpret_cast<void (*)(void*, std::uint32_t, std::uint64_t, void*, const void*)>(
+      g_ctrl_hook.Original());
+  if (orig != nullptr) orig(self, type, control, cb, mi);
+  if (!g_opt.enabled || !kGlassLuaMode) return;
+  RecreateEntityForGuid(control);
+}
+bool InstallGlassControlHook() {
+  if (g_ctrl_hook.Installed()) return true;
+  void* mgr = FindClassFull("Azur.Gameplay.PlayerModule.FormationManager");
+  if (mgr == nullptr) return false;
+  const char* params[2] = {"System.UInt32", "System.UInt64"};
+  const char* p_any[1] = {"@ref"};
+  void* mi = FindMethodSig(mgr, "ReqChangeFormationMainControl", params, 2, "System.Void", false);
+  if (mi == nullptr) mi = FindMethodSig(mgr, "ReqChangeFormationMainControl", p_any, 3, "System.Void", false);
+  if (mi == nullptr) return false;
+  void* fn = MethodCode(mi);
+  if (fn == nullptr) return false;
+  std::string e;
+  void* orig = nullptr;
+  if (!g_ctrl_hook.Install(kibo::hook::DefaultApi(), fn,
+                           reinterpret_cast<void*>(&MainControlDetourGlass), &orig, e)) {
+    LogOnce("allhero.ctrl.hook", "[Kibo/allhero] 主控切换 hook 失败：%s", e.c_str());
+    return false;
+  }
+  LOGI("[Kibo/allhero] 主控切换 hook 已装（切换后重建实体）");
+  return true;
 }
 const char* GlassFullHeroChunk();
 void InstallGlassFullHero() {
@@ -2529,13 +2586,15 @@ void FormationDetour(void* self, void* data, const void* mi) {
   }
   if (!g_opt.enabled || g_reentry) return;
   if (kGlassLuaMode) {
-    if (g_reentry || g_in_lua_call || g_formations.empty()) return;
-    g_reentry = true;
-    for (auto& f : g_formations) ApplyFormationSaved(f, false);  // 不碰 mainControl，切换不被改回
-    RefreshFormation();
+    if (!g_bridge_ready.load() || g_reentry || g_in_lua_call) return;
+    g_reentry = true;  // 防重入：synced -> refresh -> Sync -> 本 hook
+    void* func = GhTargetSafe(g_synced_handle);
+    void* arr = ObjArray(1);
+    if (func != nullptr && arr != nullptr) {
+      SetObjElem(arr, 0, self);
+      LuaCall(func, arr);
+    }
     g_reentry = false;
-    LogOnce("allhero.sync.restore", "[Kibo/allhero] 编队同步回调：已恢复本地虚拟编队（%zu 组）",
-            g_formations.size());
     return;
   }
   if (!g_formation_hook.MatchesMethod(mi)) return;
@@ -3296,8 +3355,9 @@ bool SetEnabled(bool on, std::string* error) {
       InstallLateSendHook();      // SendMessage（能命中的入口）
       InstallLateSendMsgHook();   // SendMsg（Glass 同层）
       InstallSkillHooks();        // 他的 skill 模块：CastSkillCD -> MakeSkillReady
+      InstallGlassControlHook();  // 切换主控后重建实体（解决切 2/3 提示/无伤害）
       InstallTeamLua();           // 记录编队意图
-      kibo::lua::Inject("local K=rawget(_G,'__kibo_allhero_team'); if type(K)=='table' then K.glass=false end return 1",
+      kibo::lua::Inject("local K=rawget(_G,'__kibo_allhero_team'); if type(K)=='table' then K.glass=true end return 1",
                         nullptr, nullptr);
       kibo::lua::SetLuaTickCallback(&OnGlassLuaTick, nullptr);
       InstallGlassFullHero();
@@ -3383,6 +3443,7 @@ bool SetEnabled(bool on, std::string* error) {
 }
 
 void Tick(uint64_t now_ms) {
+
   if (g_probe_requested.exchange(false, std::memory_order_acq_rel)) LogProbe();
   if (!g_opt.enabled) return;
   if (kGlassLuaMode) return;  // Lua 驱动在 OnGlassLuaTick（Lua 主线程）里

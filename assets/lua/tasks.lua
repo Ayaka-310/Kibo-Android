@@ -569,164 +569,75 @@ function S.findPos()
   local okAll, ret = pcall(function()
     local m = mgr()
     local world = CS.Lens.Gameplay.Modules.Azur.AzurWorld
-    local city = (world and world.Instance and tonumber(world.Instance.CurWorldId)) or 0
-    local tid = tonumber(m:GetTraceTaskId()) or 0
-    if tid <= 0 then
-      local ids = m:GetTaskExecuteTaskId(false)
-      if ids and (tonumber(ids.Count) or 0) > 0 then tid = tonumber(ids[0]) or 0 end
-    end
-    if tid <= 0 then return "NONE" end
-    local nid = tonumber(m:GetExcuteNode(tid)) or 0
-
-    local function validP(x, y, z)
-      x, y, z = tonumber(x), tonumber(y), tonumber(z)
-      if not (x and y and z) then return false end
-      if x ~= x or y ~= y or z ~= z then return false end
-      if math.abs(x) > 1e6 or math.abs(y) > 1e6 or math.abs(z) > 1e6 then return false end
-      return (x * x + y * y + z * z) > 0.0001
-    end
-    local function tryTrace(tr)
-      if not tr then return nil end
-      local ok, x, y, z
-      pcall(function() ok, x, y, z = tr:TryGetPositionLua(false) end)
-      if ok and validP(x, y, z) then return x, y, z end
-      return nil
-    end
-
-    if nid > 0 then
-      local idxs, seenIdx = {}, {}
-      local infos = m:GetNodeInfoParam(tid, nid)
-      if infos then
-        for pass = 1, 2 do
-          for i = 0, (tonumber(infos.Count) or 0) - 1 do
-            local t = infos[i]
-            local ix = tonumber(t.index)
-            if ix and not seenIdx[ix] and ((pass == 1 and not t.isComplate) or pass == 2) then
-              seenIdx[ix] = true; idxs[#idxs + 1] = ix
-            end
-          end
-        end
-      end
-      if not seenIdx[0] then idxs[#idxs + 1] = 0 end
-      for _, ix in ipairs(idxs) do
-        local tr, owned = nil, false
-        pcall(function() tr = m:GetTaskTraceInfo(tid, nid, ix) end)
-        if not tr then
-          owned = true
-          pcall(function() tr = m:GetTraceInfo(tid, nid, ix) end)
-        end
-        local x, y, z = tryTrace(tr)
-        if owned and tr then pcall(function() m:ReleaseTraceInfo(tr) end) end
-        if x then return string.format("OK|%.3f|%.3f|%.3f", x, y, z) end
-      end
-    end
-
-    local allTr = nil
-    pcall(function() allTr = m:GetTaskTraceInfos(tid) end)
-    if allTr then
-      for i = 0, (tonumber(allTr.Count) or 0) - 1 do
-        local x, y, z = tryTrace(allTr[i])
-        if x then return string.format("OK|%.3f|%.3f|%.3f", x, y, z) end
-      end
-    end
-
-    if nid > 0 and city > 0 then
-      local meta = m:TryGetLoadedTaskMetadata(tid)
-      local node = meta and CS.Azur.Gameplay.Task.TaskHelper.GetTaskBaseNodeData(meta, nid)
-      local clist = node and node.conditionList
-      local tbl = G("C_TDWorldmapTable") or CS.Azur.Gameplay.Table.TDWorldmapTable
-      local function posFromId(objId)
-        objId = tonumber(objId) or 0
-        if objId <= 0 or not (tbl and tbl.GetData) then return nil end
-        local okR, row = pcall(function() return tbl.GetData(objId, city) end)
-        local p = okR and row and row.Position
-        if p and validP(p.x, p.y, p.z) then return p.x, p.y, p.z end
-        return nil
-      end
-      local function posFromMapData(md)
-        if not md then return nil end
-        local tp = md.targetPos
-        if tp and validP(tp.x, tp.y, tp.z) then return tp.x, tp.y, tp.z end
-        local x, y, z = posFromId(md.targetId)
-        if x then return x, y, z end
-        return nil
-      end
-      if clist then
-        for i = 0, (tonumber(clist.Count) or 0) - 1 do
-          local c = clist[i]
-          if c then
-            local x, y, z
-            pcall(function() x, y, z = posFromMapData(c.mapData) end)
-            if x then return string.format("OK|%.3f|%.3f|%.3f", x, y, z) end
-            pcall(function()
-              local mds = c.mapDatas
-              if mds and tonumber(mds.Count) then
-                for j = 0, mds.Count - 1 do
-                  x, y, z = posFromMapData(mds[j])
-                  if x then break end
-                end
-              end
-            end)
-            if x then return string.format("OK|%.3f|%.3f|%.3f", x, y, z) end
-            pcall(function() x, y, z = posFromId(c.worldMapId) end)
-            if x then return string.format("OK|%.3f|%.3f|%.3f", x, y, z) end
-            pcall(function() x, y, z = posFromId(c.npcId) end)
-            if x then return string.format("OK|%.3f|%.3f|%.3f", x, y, z) end
-          end
-        end
-      end
-    end
-    return "NONE"
-  end)
-  return okAll and ret or "NONE"
-end
-
-local function safeNumField(obj, key)
-  if not obj then return 0 end
-  local ok, v = pcall(function() return tonumber(obj[key]) end)
-  return (ok and v) or 0
-end
-
-local function respawnSceneObj(dm, map, city, objId)
-  if not objId or objId <= 0 then return end
-  pcall(function()
-    if map then
-      local sd = map:GetServerData(objId)
-      if sd then
-        sd.complete = false
-        sd.active = true
-        if sd.stateData then
-          sd.stateData.step = 0
-          sd.stateData.complete = false
-        end
-      end
-    end
-    if dm then
-      pcall(function() dm:CreateWorldObject(objId) end)
-      pcall(function() dm:RefreshWorldObjectStatus(objId) end)
-    end
-    local tbl = G("C_TDWorldmapTable") or CS.Azur.Gameplay.Table.TDWorldmapTable
-    local okR, row = pcall(function() return tbl and tbl.GetData(objId, city) end)
-    local rpos = okR and row and row.Position
-    if not rpos then
+    local infos = nil
+    local na, nb, nc = -1, -1, -1
+    pcall(function() infos = m:GetTaskTraceInfosBySceneId(-1, true) if infos ~= nil then na = tonumber(infos.Count) or 0 end end)
+    if infos == nil or (tonumber(infos.Count) or 0) == 0 then
       pcall(function()
-        local em = CS.Lens.Gameplay.Modules.BigWorld.EntityManager
-        local h = em and em.GetMainPlayer()
-        local rt = h and h.entity and h.entity.relativeTransform
-        if rt then rpos = rt.worldPosition end
+        local wid = (world and world.Instance and tonumber(world.Instance.CurWorldId)) or 0
+        infos = m:GetTaskTraceInfosBySceneId(wid, true)
+        if infos ~= nil then nb = tonumber(infos.Count) or 0 end
       end)
     end
-    local net = G("L_Net")
-    if net and CS.ProtoHelper and rpos then
-      local v3 = CS.UnityEngine.Vector3(tonumber(rpos.x) or 0, tonumber(rpos.y) or 0, tonumber(rpos.z) or 0)
-      local sp = CS.ProtoHelper.ToServerPos(v3)
-      net:sendMessage(9133, { objs = {{
-        obj = { obj_id = objId, state_data = { step = 0, complete = false, cur_hp = 100 } },
-        pos = { x = tonumber(sp.x), y = tonumber(sp.y), z = tonumber(sp.z) },
-        interact_type = 0, tool_type = 0, tool_cfg_id = 0
-      }}})
+    if infos == nil or (tonumber(infos.Count) or 0) == 0 then
+      pcall(function() infos = m:GetTaskTraceInfosBySceneId() if infos ~= nil then nc = tonumber(infos.Count) or 0 end end)
+    end
+    if infos == nil or (tonumber(infos.Count) or 0) == 0 then
+      return string.format('NONE(a=%d,b=%d,c=%d)', na, nb, nc)
+    end
+    local n = tonumber(infos.Count) or 0
+    S.tpIndex = (S.tpIndex or 0) + 1
+    if S.tpIndex > n then S.tpIndex = 1 end
+    local function posOf(t)
+      local p = nil
+      pcall(function() p = t:GetPosition(true) end)
+      return p
+    end
+    local pos, idx = nil, S.tpIndex
+    pos = posOf(infos[idx - 1])
+    if pos == nil then
+      for i = 0, n - 1 do
+        pos = posOf(infos[i])
+        if pos ~= nil then idx = i + 1 break end
+      end
+    end
+    if pos == nil then return string.format('NOPOS(n=%d)', n) end
+    local x, y, z = tonumber(pos.x), tonumber(pos.y), tonumber(pos.z)
+    if not (x and y and z) then return 'NOPOS(nan)' end
+    return string.format('OK|%.3f|%.3f|%.3f', x, y, z)
+  end)
+  if okAll then return ret end
+  return 'ERR|' .. tostring(ret)
+end
+
+-- 任务点传送（对齐 jshook_ly_v10：GetTaskTraceInfosBySceneId -> GetPosition(true) -> SetPosition）
+local function tplog(msg)
+  pcall(function()
+    local dir = CS.UnityEngine.Application.persistentDataPath
+    if dir == nil then return end
+    local f = io.open(tostring(dir) .. "/kibo_task.log", "a")
+    if f ~= nil then
+      f:write(os.date("%m-%d %H:%M:%S ") .. tostring(msg) .. "\n")
+      f:close()
     end
   end)
+end
+
+function S.teleportToTask()
+  local ret = S.findPos()
+  tplog("findPos -> " .. tostring(ret))
+  local x, y, z = tostring(ret):match("^OK|(%-?[%d%.]+)|(%-?[%d%.]+)|(%-?[%d%.]+)")
+  if not x then return tostring(ret) end
+  local okT, errT = pcall(function()
+    local BW = CS.Lens.Gameplay.Modules.BigWorld
+    local hero = BW.EntityManager.ControllingHeroEntity
+    if hero == nil or not hero:IsValid() then error("没有受控英雄") end
+    local pos = CS.UnityEngine.Vector3(tonumber(x), tonumber(y), tonumber(z))
+    hero.entity:SetPosition(pos, true)
+  end)
+  tplog(string.format("SetPosition(%s, %s, %s) ok=%s err=%s", x, y, z, tostring(okT), tostring(errT)))
+  if not okT then return "TP_ERR|" .. tostring(errT) end
+  return "TP_OK|" .. x .. "|" .. y .. "|" .. z
 end
 
 function S.rescue()

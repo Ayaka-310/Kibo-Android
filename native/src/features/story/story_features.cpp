@@ -79,6 +79,9 @@ const char* const kPageNames[] = {"Lens.Gameplay.Story.StoryManager::GetPageStor
 const char* const kPlayingNames[] = {"Lens.Gameplay.Story.StoryManager::get_IsPlaying", nullptr};
 const char* const kStateNames[] = {"Lens.Gameplay.Story.StoryManager::get_CurrentState", nullptr};
 const char* const kSkipNames[] = {"Lens.Gameplay.Story.StoryManager::SkipStory", nullptr};
+const char* const kCanSkipNames[] = {"Lens.Gameplay.Story.StoryManager::CanSkipStory", nullptr};
+const char* const kForceCanSkipNames[] = {
+    "Lens.Gameplay.Story.StoryManager::set_IsDebugForceCanSkip", nullptr};
 const char* const kStopNames[] = {"Lens.Gameplay.Story.StoryManager::Stop", nullptr};
 const char* const kCleanQteNames[] = {"Lens.Gameplay.Story.StoryManager::ForceCleanupQTE", nullptr};
 const char* const kIsAutoNames[] = {"Lens.Gameplay.Story.StoryManager::IsAutoPlay", nullptr};
@@ -145,6 +148,8 @@ MethodSlot kPage{kPageNames, 0};
 MethodSlot kPlaying{kPlayingNames, 0};
 MethodSlot kState{kStateNames, 0};
 MethodSlot kSkip{kSkipNames, 0};
+MethodSlot kCanSkip{kCanSkipNames, 0};
+MethodSlot kForceCanSkip{kForceCanSkipNames, 1};
 MethodSlot kStop{kStopNames, 0};
 MethodSlot kCleanQte{kCleanQteNames, 0};
 MethodSlot kIsAuto{kIsAutoNames, 0};
@@ -289,6 +294,11 @@ struct State {
   bool auto_pick = false;
   bool focus = false;  // app.storyFocus
   float speed = 1.0f;  // PC float speed{1}
+  // 自动跳过剧情（对齐 jshook_ly_v10：IsPlaying -> IsDebugForceCanSkip -> CanSkipStory -> SkipStory）
+  bool auto_skip = false;
+  unsigned auto_skip_count = 0;
+  uint64_t auto_skip_next = 0;
+  bool auto_skip_wait_logged = false;
   // 连续跳过（PC bulk / bulk_*）
   bool bulk = false;
   unsigned bulk_count = 0;
@@ -443,6 +453,49 @@ const char* SkipWhy() {
   return WhyMissing({&kSkip, &kCloseSkip, &kSetSkip, &kSkipColor, &kNextDialog}, {});
 }
 bool SkipReady() { return SkipWhy() == nullptr; }
+// 可用性只看剧情元数据（与其它剧情控件一致）；具体方法在 Tick 里懒解析并打日志。
+bool AutoSkipReady() { return MetaWhy() == nullptr; }
+
+// 常驻自动跳过：每 120ms 检查一次，跨任务/跨剧情有效。
+void AutoSkipTick(uint64_t now) {
+  if (MetaWhy() != nullptr) {
+    LogOnce("story.autoskip.meta", "[Kibo] story: 自动跳过等待剧情元数据（%s）", MetaWhy());
+    return;
+  }
+  if (now < g.auto_skip_next) return;
+  g.auto_skip_next = now + 120;
+  void* mgr = CallStatic<void*>(kManager.Get());
+  if (mgr == nullptr) {
+    LogOnce("story.autoskip.mgr", "[Kibo] story: 自动跳过拿不到 StoryMgr");
+    return;
+  }
+  void* fn_force = kForceCanSkip.Get();
+  void* fn_playing = kPlaying.Get();
+  void* fn_can = kCanSkip.Get();
+  void* fn_skip = kSkip.Get();
+  if (!Call<bool>(fn_playing, mgr)) {
+    g.auto_skip_wait_logged = false;
+    return;
+  }
+  if (fn_force == nullptr || fn_playing == nullptr || fn_can == nullptr || fn_skip == nullptr) {
+    LogOnce("story.autoskip.bind", "[Kibo] story: 自动跳过方法缺失 force=%p playing=%p can=%p skip=%p",
+            fn_force, fn_playing, fn_can, fn_skip);
+    return;
+  }
+  CallStatic<void>(fn_force, true);
+  if (Call<bool>(fn_can, mgr)) {
+    const bool ok = Call<bool>(fn_skip, mgr);
+    ++g.auto_skip_count;
+    g.auto_skip_wait_logged = false;
+    if (g.auto_skip_count <= 5 || (g.auto_skip_count % 20) == 0) {
+      LogAction("story.autoSkipStory", "[Kibo] story: 自动跳过剧情 第 %u 次（ok=%d）",
+                g.auto_skip_count, (int)ok);
+    }
+  } else if (!g.auto_skip_wait_logged) {
+    g.auto_skip_wait_logged = true;
+    LogAction("story.autoSkipStory", "[Kibo] story: 剧情中但当前不可跳（等待可跳状态）");
+  }
+}
 const char* SpeedWhy() {
   if (const char* why = MetaWhy()) return why;
   return WhyMissing({&kSectionSpeed}, {});
@@ -976,6 +1029,7 @@ bool TimePreset(const char* id, std::string* error) {
 
 // ================================================================ 控件归属
 const char* const kStoryIds[] = {
+    "story.autoSkipStory",
     "app.storyFocus",     "story.storyUnlockSkip", "story.storySkipAnim", "story.storySkip",
     "story.storyStopSkipAll", "story.storySkipAll", "story.storyUnstuck", "story.storySpeedOn",
     "story.storySpeedMultiplier", "story.storyAutoPlay", "story.storyAutoPick", nullptr};
@@ -1004,7 +1058,8 @@ bool OwnsTime(const char* id) { return InList(kTimeIds, id); }
 bool IsFocusId(const char* id) { return std::strcmp(id, "app.storyFocus") == 0; }
 // PC Set()（463 行）的 disabling 名单：关这些开关时不要求"可用"。
 bool IsStorySwitch(const char* id) {
-  return std::strcmp(id, "story.storyUnlockSkip") == 0 ||
+  return std::strcmp(id, "story.autoSkipStory") == 0 ||
+         std::strcmp(id, "story.storyUnlockSkip") == 0 ||
          std::strcmp(id, "story.storySkipAnim") == 0 ||
          std::strcmp(id, "story.storySpeedOn") == 0 ||
          std::strcmp(id, "story.storyAutoPlay") == 0 ||
@@ -1072,7 +1127,9 @@ bool SetStory(const char* id, double value, std::string* error) {
     return false;
   }
   const bool enabled = value != 0.0;
-  if (!(!enabled && IsStorySwitch(id)) && !kibo::game::FeatureAvailable(id)) {
+  // autoSkipStory 的绑定是懒解析：开启时不因"元数据未就绪"拒绝，Tick 里再解析。
+  if (std::strcmp(id, "story.autoSkipStory") != 0 && !(!enabled && IsStorySwitch(id)) &&
+      !kibo::game::FeatureAvailable(id)) {
     if (error != nullptr) *error = ReasonOf(id);
     return false;
   }
@@ -1080,6 +1137,11 @@ bool SetStory(const char* id, double value, std::string* error) {
     // PC: speed = clamp(value, 1.0, 9.9)
     g.speed = static_cast<float>(std::min(std::max(value, 1.0), 9.9));
     LogAction(id, "[Kibo] story: 剧情倍速 %.2fx", static_cast<double>(g.speed));
+  } else if (std::strcmp(id, "story.autoSkipStory") == 0) {
+    g.auto_skip = enabled;
+    g.auto_skip_count = 0;
+    g.auto_skip_wait_logged = false;
+    LogAction(id, "[Kibo] story: 自动跳过剧情 %s", enabled ? "开启" : "关闭");
   } else if (std::strcmp(id, "story.storyUnlockSkip") == 0) {
     g.unlock = enabled;
     LogAction(id, "[Kibo] story: 解锁跳过 %s", enabled ? "开启" : "关闭");
@@ -1187,7 +1249,8 @@ bool ActionTime(const char* id, std::string* error) {
 void StoryTick(uint64_t now) {
   if (!MetaReady()) return;
   const bool any =
-      g.unlock || g.skip_animation || g.speed_on || g.auto_play || g.auto_pick || g.bulk;
+      g.unlock || g.skip_animation || g.speed_on || g.auto_play || g.auto_pick || g.bulk ||
+      g.auto_skip;
   if (g.focus || !any) {
     if (g.have_current || !g_saved.empty() || g.speed_saved || g.play_saved) {
       RestoreAll();
@@ -1195,6 +1258,7 @@ void StoryTick(uint64_t now) {
     }
     return;
   }
+  if (g.auto_skip) AutoSkipTick(now);
   RefreshContext();
   if (!g.have_current) return;
   const Context& c = g.current;
@@ -1220,6 +1284,7 @@ void RegisterStory() {
   RegFeature("story.storySkip", [] { return SkipReady(); });
   RegFeature("story.storyStopSkipAll", [] { return true; });
   RegFeature("story.storySkipAll", [] { return SkipReady() && PickReady(); });
+  RegFeature("story.autoSkipStory", [] { return AutoSkipReady(); });
   RegFeature("story.storyUnstuck", [] { return UnstuckReady(); });
   RegFeature("story.storySpeedOn", [] { return SpeedReady(); });
   RegFeature("story.storySpeedMultiplier", [] { return SpeedReady(); });

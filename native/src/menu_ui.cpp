@@ -393,7 +393,7 @@ void AddChineseFont(const char* font_path) {
       "只实层改暂现禁"
       "折叠展开关闭隐藏小球退出设置关于界面性能当前版本页内标签基础进阶"
       "丁为令入占回在块型容寸就尺张态悬成找拉持据接支效是析染浮渲滑状相瞄窗端绑绪缺落蓝行要认输造释钮需项飞首默"
-      "倒农列呼序总按排热田菜表计配没";
+      "倒农列呼序总按排热田菜表计配没续";
   if (g_font_model != nullptr) CollectMenuText(*g_font_model, &text);
 
   ImFontGlyphRangesBuilder builder;

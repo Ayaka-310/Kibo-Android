@@ -22,6 +22,10 @@
 #include "log.hpp"
 
 namespace kibo {
+namespace world {
+bool GroundTeleport(double x, double y, double z, bool has_height, double search_height,
+                    std::string* error);  // features/world/teleport.cpp
+}  // namespace world
 namespace features {
 namespace {
 
@@ -241,6 +245,21 @@ bool ApplyAction(const char* control_id) {
     return true;
   }
   LOGI("[Kibo] exec: action %s", control_id);
+  // 任务传送（对齐 jshook_ly_v10：TaskMgr 取任务点坐标 -> 原生落地传送）
+  if (std::strcmp(control_id, "tasks.teleport") == 0) {
+    const std::string res = kibo::lua::RunSync("return __kibo_task.findPos()", 4000);
+    LOGI("[Kibo] 任务传送 findPos -> %s", res.c_str());
+    double x = 0, y = 0, z = 0;
+    if (std::sscanf(res.c_str(), "OK|%lf|%lf|%lf", &x, &y, &z) == 3) {
+      std::string terr;
+      const bool ok = kibo::world::GroundTeleport(x, y, z, true, 4.0, &terr);
+      LOGI("[Kibo] 任务传送 (%.2f, %.2f, %.2f) ok=%d%s", x, y, z, (int)ok,
+           ok ? "" : (std::string(" 失败：") + terr).c_str());
+      return ok;
+    }
+    LOGW("[Kibo] 任务传送失败：%s", res.c_str());
+    return false;
+  }
   std::string err;
   if (kibo::world::Execute(control_id, &err)) return true;
   if (kibo::story::Action(control_id, &err)) return true;

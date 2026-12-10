@@ -653,7 +653,7 @@
       "available": true,
       "reason": "",
       "module": "tasks",
-      "command": "return __kibo_task.findPos()",
+      "command": "return __kibo_task.teleportToTask()",
       "gate": "focus"
     },
     {
