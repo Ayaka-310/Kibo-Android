@@ -1,12 +1,13 @@
 
 local function G(k) return rawget(_G, k) end
 local S = G("__kibo_aura")
-if type(S) ~= "table" or S.ver ~= 3 then
-  S = {ver = 3, killFlash = false, killColorful = false, recent = {}, refl = {}}
+if type(S) ~= "table" or S.ver ~= 4 then
+  S = {ver = 4, killFlash = false, killColorful = false, keepHp = false, recent = {}, refl = {}, locks = {}}
   rawset(_G, "__kibo_aura", S)
 end
 S.recent = S.recent or {}
 S.refl = S.refl or {}
+S.locks = S.locks or {}
 
 local ELEMENT_ID = 705283724
 local RETRY_SECONDS = 0.25
@@ -90,10 +91,29 @@ local function hpSnapshot(d, MFU)
   return {hp = hp or 0, total_hp = total or 0, hp_index = tonumber(ap.hpIndex) or 0}
 end
 
-function S.pass(radius, maxTargets, killFlash, killColorful)
+local function removeAllLocks()
+  local BW = CS.Lens.Gameplay.Modules.BigWorld
+  local EM = BW.EntityManager
+  for key, lock in pairs(S.locks) do
+    pcall(function()
+      local h = EM.GetEntity(lock.entityId)
+      if h and h:IsValid() then
+        local e = h.entity
+        if e and e.data and e.data.aliveProperty then
+          e.data.aliveProperty:RemoveLockHpData(lock.id)
+        end
+      end
+    end)
+    S.locks[key] = nil
+  end
+end
+
+function S.pass(radius, maxTargets, killFlash, killColorful, keepHp)
   local okAll, ret = pcall(function()
     S.killFlash = (tonumber(killFlash) or 0) == 1
     S.killColorful = (tonumber(killColorful) or 0) == 1
+    S.keepHp = (tonumber(keepHp) or 0) == 1
+    if not S.keepHp then removeAllLocks() end
     radius = tonumber(radius) or 25
     maxTargets = tonumber(maxTargets) or 8
     if radius < 1 then radius = 1 end
@@ -253,10 +273,21 @@ function S.pass(radius, maxTargets, killFlash, killColorful)
           if (flash and not S.killFlash) or ((colorful > 0 or special > 0) and not S.killColorful) then return end
           local hp = hpSnapshot(d, MFU)
           if hp.hp <= 0 and hp.total_hp <= 0 and hp.hp_index <= 0 then return end
+          -- 保留一滴血：已锁血的目标直接跳过，不再重复打（否则每轮重打锁血怪会越来越卡）
+          if S.keepHp and S.locks[t.key] then return end
           selected = selected + 1
           S.recent[t.key] = nowT
+          -- 先对目标 HP 锁 0.01%（1/10000），再打一下，锁会兜住不致死
+          if S.keepHp and d.aliveProperty then
+            local okLock, lockId = pcall(function()
+              local total = (tonumber(d.aliveProperty.hpCount) or 0) > 1
+              return d.aliveProperty:AddLockHpData(1, 10000, total)
+            end)
+            if okLock and lockId then S.locks[t.key] = {id = lockId, entityId = t.id} end
+          end
           local base = singleHit(h, 0)
           hit = hit + 1
+          if S.keepHp then return end
           local want = (base > 0) and math.ceil((hp.hp + 1) / base) or MAX_BURST_HITS
           if want > MAX_BURST_HITS then want = MAX_BURST_HITS end
           for k = 2, want do
@@ -286,7 +317,8 @@ function S.pass(radius, maxTargets, killFlash, killColorful)
 end
 
 function S.stop()
-  S.killFlash, S.killColorful = false, false
+  S.killFlash, S.killColorful, S.keepHp = false, false, false
+  removeAllLocks()
   S.recent, S.refl = {}, {}
   return "ok"
 end

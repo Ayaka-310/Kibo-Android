@@ -21,7 +21,7 @@
         <!-- LSPosed 模块元数据（只注入三个服务器包） -->
         <meta-data android:name="xposedmodule" android:value="true" />
         <meta-data android:name="xposeddescription"
-            android:value="Kibo 悬浮窗骨架（M1：只做悬浮窗 UI，功能未启用）" />
+            android:value="Kibo 悬浮窗" />
         <meta-data android:name="xposedminversion" android:value="93" />
         <meta-data android:name="xposedscope"
             android:value="com.manjuu.promilia;com.manjuu.promilia.bilibili;com.jimi.azurpromilia" />

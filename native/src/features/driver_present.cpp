@@ -24,6 +24,7 @@
 #include "kibo/api.hpp"
 #include "kibo/game_api.hpp"
 #include "kibo/minhook.hpp"
+#include "kibo/vulkan_esp.hpp"
 #include "log.hpp"
 
 namespace kibo {
@@ -45,6 +46,7 @@ std::atomic<uint64_t> g_frames{0};
 void RunFrameTicks();
 
 int PresentWrapper(void* queue, const void* info) {
+  kibo::vesp::OnPresent(queue, info);  // 在真 present 之前画 ESP
   const int rc = g_real_present ? g_real_present(queue, info) : 0;
   // 最外层异常兜底：任何漏网的托管异常都不能让渲染线程 abort
   try {
@@ -57,6 +59,14 @@ int PresentWrapper(void* queue, const void* info) {
 }
 
 void* WrapIfPresent(const char* name, void* fn) {
+  if (fn == nullptr || name == nullptr) return fn;
+  // vkCreateInstance / vkCreateDevice 走 vkGetInstanceProcAddr，得在这里拦
+  if (std::strcmp(name, "vkCreateInstance") == 0) return kibo::vesp::WrapCreateInstance(fn);
+  if (std::strcmp(name, "vkCreateDevice") == 0) return kibo::vesp::WrapCreateDevice(fn);
+  // vkCreateSwapchainKHR：包一层抓格式
+  if (std::strcmp(name, "vkCreateSwapchainKHR") == 0) {
+    return kibo::vesp::WrapSwapchain(fn);
+  }
   if (fn != nullptr && name != nullptr && std::strcmp(name, "vkQueuePresentKHR") == 0) {
     g_real_present = reinterpret_cast<PresentFn>(fn);
     if (!g_present_wrapped.exchange(true)) {
@@ -68,6 +78,7 @@ void* WrapIfPresent(const char* name, void* fn) {
 }
 
 void* GipaDetour(void* instance, const char* name) {
+  kibo::vesp::OnCreateInstance(instance);
   void* fn = g_original_gipa ? g_original_gipa(instance, name) : nullptr;
   if (fn != nullptr && name != nullptr) {
     static std::atomic<uint32_t> s_logged{0};
@@ -79,6 +90,7 @@ void* GipaDetour(void* instance, const char* name) {
 }
 
 void* GdpaDetour(void* device, const char* name) {
+  kibo::vesp::OnGdpa(device);
   void* fn = g_original_gdpa ? g_original_gdpa(device, name) : nullptr;
   return WrapIfPresent(name, fn);
 }
@@ -104,6 +116,7 @@ void RunGameThreadTicksImpl() {
   };
   guard("movement", [] { kibo::features::movement::TickFrame(0.016f); });
   guard("world", [] { kibo::world::TickGameThread(); });
+  guard("esp-collect", [] { kibo::vesp::TickCollect(); });
   guard("story", [] { kibo::story::TickGameThread(); });
   guard("battle-invincible",
         [tick] { kibo::battle::TickInvincible(static_cast<unsigned>(tick)); });

@@ -159,6 +159,13 @@
          "label": "击杀异色 / 特殊奇波",
          "default": false,
          "sourceRef": "src/menu_draw.inl:332"
+        },
+        {
+         "id": "aura.keepHp",
+         "type": "toggle",
+         "label": "保留一滴血",
+         "default": false,
+         "sourceRef": "src/menu_draw.inl:155"
         }
        ]
       }

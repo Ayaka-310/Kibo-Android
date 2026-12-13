@@ -30,6 +30,7 @@ add_library(imgui STATIC
   ${IMGUI_DIR}/imgui_tables.cpp
   ${IMGUI_DIR}/imgui_widgets.cpp
   ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
+  ${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp
 )
 target_include_directories(imgui PUBLIC
   ${IMGUI_DIR}
@@ -38,6 +39,7 @@ target_include_directories(imgui PUBLIC
 target_compile_definitions(imgui PUBLIC
   IMGUI_IMPL_OPENGL_ES3
   IMGUI_IMPL_OPENGL_LOADER_CUSTOM=
+  IMGUI_IMPL_VULKAN_NO_PROTOTYPES
 )
 
 # ---------------------------------------------------------------- ShadowHook（arm64 inline hook）

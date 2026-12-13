@@ -7,6 +7,7 @@
 //   * kibo::features::TickAll() 走的是 150ms 的普通线程：movement::Tick() 只做「确保每帧驱动已装」，
 //     不在该线程调用任何游戏方法（未解析名字时也只是惰性重试，不刷屏）。
 #include "features/movement/common.hpp"
+#include "kibo/vulkan_esp.hpp"
 
 #include "features/movement/movement_uid.hpp"
 #include "features/battle/common.hpp"
@@ -452,7 +453,7 @@ void RegisterFeatures() {
                            "movement.espDist", "movement.espToughness", "movement.espChests",
                            "movement.espItems", "movement.espTeleport", "movement.espDirection",
                            "movement.espShiny"}) {
-      game::RegisterFeature(id, nullptr);
+      game::RegisterFeature(id, &kibo::vesp::AvailableEsp);
     }
     // 视觉页里的 utility.* 两项不属本模块（Kibo 里是 utility 后端），本批次无实现：
     // 明确注册 nullptr，菜单显示"未接入"而不是凭空消失。若后续有人实现，RegisterFeature 会覆盖。
